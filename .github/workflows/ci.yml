@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+
+      # info.o 由開發者本機自備、不在版控裡；CI 用空的目的檔代替
+      - name: Create placeholder info.o
+        shell: bash
+        run: g++ -x c++ -c - -o info.o </dev/null
+
+      - name: Build
+        shell: cmd
+        run: call build.bat
+
+      - name: Unit tests
+        shell: cmd
+        run: call tests\run_unit.bat
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: Intel
+            runner: macos-15-intel
+          - arch: ARM
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build
+        run: bash build.sh
+
+      # 不用 tests/run.sh：它包含回歸測試，預期輸出依賴產生時所在平台的 rand()
+      - name: Unit tests (ASan / UBSan)
+        run: |
+          mkdir -p build/unit
+          failed=0
+          for t in tests/unit/*.cpp; do
+            name=$(basename "$t" .cpp)
+            echo "== $name"
+            c++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+              -Isrc "$t" -o "build/unit/$name" && "build/unit/$name" || { echo "FAILED: $name"; failed=1; }
+          done
+          exit $failed

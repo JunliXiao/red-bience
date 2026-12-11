@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 OUT="${BUILD_DIR:-build}/golden"
 mkdir -p "$OUT"
 
-g++ -std=c++17 -O1 -Itests/golden/fake_win32 -Isrc $(find src -name '*.cpp') \
+g++ -std=c++17 -O1 -Itests/golden/fake_win32 -Isrc $(find src -name '*.cpp' ! -name 'platform_posix.cpp') \
     tests/golden/fake_win32/fake_win32.cpp -o "$OUT/matrix_fake" || { echo "golden: build failed"; exit 1; }
 
 EXPECTED=tests/golden/expected.sha256

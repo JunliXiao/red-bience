@@ -9,6 +9,13 @@
 
 會自動收集 `src\` 底下所有 `.cpp`，輸出 `build\matrix.exe`。`info.rc` 與 `info.o` 由本機自備（不在版控裡），`info.o` 放在專案根目錄。
 
+### macOS（尚未實機驗證）
+需要 Xcode Command Line Tools（`xcode-select --install`）。在專案根目錄執行：
+
+    bash build.sh
+    ./build/matrix
+
+
 ## 按鍵
 | 範圍 | 按鍵 | 作用 |
 |---|---|---|
