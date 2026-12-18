@@ -35,7 +35,8 @@
     docs/DESIGN.md        設計規格
     build.bat / build.sh  建置（Windows / macOS）
     .github/workflows/    CI（PR 時自動執行，也可手動執行）
-    visual/               畫面模組（之後會有並列的 audio/）
+    visual/               畫面模組
+    audio/                音效模組（include/ 介面、src/ 實作、tests/；目前只有空實作 NullAudio）
       src/
         main.cpp          外殼：主迴圈、全域按鍵、場景切換
         core/             型別、Scene 介面、風、小工具、Renderer、InfoPanel（不依賴任何平台）
@@ -50,4 +51,4 @@
 
 ## 測試
 - Windows：`visual\tests\run_unit.bat`（單元測試，需要 g++）
-- Linux / WSL / MSYS2：`bash visual/tests/run.sh`（單元測試加 ASAN/UBSAN，再加回歸）；行為有預期內的改變時，用 `bash visual/tests/run.sh --update` 更新回歸的預期輸出
+- Linux / WSL / MSYS2：`bash visual/tests/run.sh`（單元測試加 ASAN/UBSAN，再加回歸）；行為有預期內的改變時，用 `bash visual/tests/run.sh --update` 更新回歸的預期輸出；音效模組：`audio\tests\run_unit.bat` 或 `bash audio/tests/run.sh`

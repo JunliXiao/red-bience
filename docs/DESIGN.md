@@ -144,11 +144,12 @@
 - **版控**：`info.rc`、`info.o` 不進版控。
 - **尚未決定／可能的方向**：雪花閃爍、地面積雪、偶發陣風、Matrix 密度的平滑過渡、場景變大後拆成資料夾（約 400 行時再做）、支援 Linux。
 
-## 12. 音效介面（預留）
+## 12. 音效介面
 
-音效模組尚未接上（開發計畫見 [AMBIENCE_AUDIO_DEV_PLAN](AMBIENCE_AUDIO_DEV_PLAN.md)）。外殼先備好給它的資料：
+音效模組 `audio/`（開發計畫見 [AMBIENCE_AUDIO_DEV_PLAN](AMBIENCE_AUDIO_DEV_PLAN.md)）目前只有空實作 `NullAudio`，已接進主迴圈，還不會發出聲音。外殼備好給它的資料：
 
 - 場景提供 `ambience()`：`density`、`speed`，都是 0 ~ 1 的相對位置（由檔位換算，`levelFraction`）。場景沒有那個維度時回傳 0.5（雨雪的落速固定）。密度用**目標檔位**，不是實際粒子數，平滑過渡交給音效端。
-- 外殼每幀（步驟 5 推進之後）用 `makeAudioParams()` 組出 `AudioParams`：場景索引、`density`、`speed`、風（`Wind::cur`，-1 ~ +1）、靜音。目前沒有消費者；接上音效模組時在 `main.cpp` 該處呼叫它的 `update(dt, params)`。
+- 外殼每幀（步驟 5 推進之後）用 `makeAudioParams()` 組出 `AudioParams`：場景索引、`density`、`speed`、風（`Wind::cur`，-1 ~ +1）、靜音。再轉成音效模組自己的 `AudioState`（`audio/include/audio.h`，兩邊各自定義，音效模組不認識 `visual/`），呼叫 `IAudio::update(dt, state)`。
 - 場景與 `core/` 不引入任何音訊 API；`AudioParams` 只是資料。
+- `makeAudio()` 回傳目前可用的實作，**永遠不是 nullptr**：之後的 miniaudio 實作若初始化失敗（沒有音效裝置、找不到音檔），要退回 `NullAudio`，畫面照常跑。
 - 靜音沒有畫面上的提示（改看板會動到回歸輸出）；要不要顯示等音效實際可以聽到時再決定。
