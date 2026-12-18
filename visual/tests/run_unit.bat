@@ -5,7 +5,7 @@ cd /d "%~dp0.."
 if not exist build\unit mkdir build\unit
 set FAILED=0
 for %%t in (tests\unit\*.cpp) do (
-    g++ -std=c++17 -O1 -g -Isrc %%t -o build\unit\%%~nt.exe
+    g++ -std=c++17 -O1 -g -Isrc -I..\audio\include %%t -o build\unit\%%~nt.exe
     if errorlevel 1 (
         echo %%~nt: BUILD FAILED
         set FAILED=1

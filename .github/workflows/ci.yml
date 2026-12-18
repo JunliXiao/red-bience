@@ -55,7 +55,7 @@ jobs:
             name=$(basename "$t" .cpp)
             echo "== $name"
             c++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
-              -Isrc "$t" -o "build/unit/$name" && "build/unit/$name" || { echo "FAILED: $name"; failed=1; }
+              -Isrc -I../audio/include "$t" -o "build/unit/$name" && "build/unit/$name" || { echo "FAILED: $name"; failed=1; }
           done
           exit $failed
 
