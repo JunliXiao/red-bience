@@ -9,12 +9,11 @@
 
 會自動收集 `src\` 底下所有 `.cpp`，輸出 `build\matrix.exe`。`info.rc` 與 `info.o` 由本機自備（不在版控裡），`info.o` 放在專案根目錄。
 
-### macOS（尚未實機驗證）
+### macOS（Intel 已實機驗證）
 需要 Xcode Command Line Tools（`xcode-select --install`）。在專案根目錄執行：
 
     bash build.sh
     ./build/matrix
-
 
 ## 按鍵
 | 範圍 | 按鍵 | 作用 |
@@ -33,10 +32,12 @@
 
 ## 目錄
     docs/DESIGN.md        設計規格
+    build.bat / build.sh  建置（Windows / macOS）
+    .github/workflows/    CI（PR 時自動執行，也可手動執行）
     src/
       main.cpp            外殼：主迴圈、全域按鍵、場景切換
       core/               型別、Scene 介面、風、小工具、Renderer、InfoPanel（不依賴任何平台）
-      platform/           作業系統相關（介面 platform.h，實作 platform_win32.cpp）
+      platform/           作業系統相關（介面 platform.h，實作 platform_win32.cpp 與 platform_posix.cpp）
       scenes/             各場景（一個場景一個 .cpp）與場景清單
     tests/
       unit/               單元測試（只依賴標準函式庫）
