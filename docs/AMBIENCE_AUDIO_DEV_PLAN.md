@@ -6,7 +6,7 @@
 
 ```text
 matrix/ (或 ambience/)  
-├── scripts/                 \# 外層整合建置腳本（整併 visual \+ audio \+ 音軌輸出）  
+├── build.bat / build.sh     \# 根目錄整合建置腳本（自動收集 visual/src 與 audio/src，產出單一執行檔）  
 ├── assets/                  \# 各場景循環音軌素材（例如 Matrix / Rain / Snow 的 WAV stems）  
 ├── visual/                  \# 場景動畫與終端機主程式模組  
 │   ├── src/  
@@ -55,7 +55,49 @@ matrix/ (或 ambience/)
 
 * **在主迴圈接上音效更新**  
   * 於 visual/src/ 主迴圈推進 dt、wind 與場景狀態後，組裝 AudioParams 呼叫音效模組的 update(dt, params)。  
-* **透過外層 scripts/ 整併編譯**  
-  * 外層建置腳本收集 visual/src/ 與 audio/src/ 的原始碼（排除 audio/tests/ 的測試主程式），帶入對應 include 路徑與編譯旗標，產出單一執行檔並同步 assets/ 音軌進行完整聯測。  
+* **透過根目錄的建置腳本整併編譯**  
+  * 根目錄的 build.bat／build.sh 收集 visual/src/ 與 audio/src/ 的原始碼（排除 audio/tests/ 的測試主程式），帶入對應 include 路徑與編譯旗標，產出單一執行檔並同步 assets/ 音軌進行完整聯測。  
 * **後續跨平台延伸**  
   * 待目標平台流程與聽感穩定後，再沿用相同模組邊界與建置思路延伸至其他環境。
+
+## **執行狀況與問題（截至 2026-12-18）**
+
+整體上大致按計畫走完，差異集中在三處：音軌改用程式合成（取代階段二的 GarageBand 製作）、不另建外層 scripts/、以及 visual 模組內沒有獨立的 scripts/。以下記錄各階段實際做了什麼、和計畫的出入，以及還沒解決的事。
+
+### 各階段實際狀況
+
+* **階段一（解耦與空音訊容錯）：完成**
+  * `src/` 與 `tests/` 搬進 `visual/`（PR #3），場景新增 `ambience()`（密度、快慢，0 ~ 1）與 `AudioParams` 快照，`M` 鍵靜音。
+  * `audio/` 模組骨架與 `NullAudio`（PR #4）；`makeAudio()` 保證不回傳 nullptr，裝置開不起來時退回 `NullAudio`，環境變數 `MATRIX_AUDIO=off` 可強制靜音。
+  * 橋接測試（PR #5）：`toAudioState()` 逐欄位核對，並以記錄呼叫的假 `IAudio` 驗證主迴圈每幀交出的狀態。音效模組不認識 `visual/`，`AudioParams`（視覺端）與 `AudioState`（音效端）各自定義，由外殼轉換。
+* **階段二（音軌製作）：改為程式合成，未製作音檔**
+  * 目前沒有現成且授權乾淨的素材，所以先用程式合成的暫代音把整條管線跑通：Matrix 是低沉和弦加隨機琶音，Rain 是雨幕、雨滴與隨風向左右移動的風聲，Snow 是和弦加稀疏鈴聲。
+  * `assets/` 目錄因此**尚未建立**。
+  * 合成邏輯目前直接寫在 `AmbienceMixer` 裡，沒有可替換的「音軌來源」介面；miniaudio 也以 `MA_NO_DECODING` 關掉了解碼。若之後要換成 GarageBand 匯出的 WAV stem，需要補上音軌來源介面、開啟解碼、處理循環接縫。
+* **階段三（`audio/` 模組與 `audio_lab`）：完成**
+  * `AmbienceMixer`（`audio/src/ambience_mixer.*`）是純 DSP、不碰裝置，可離線渲染與單元測試；密度、快慢、風、場景切換、靜音都用指數平滑（`MixerTuning`，即計畫中的 volTau／panTau），輸出以 tanh 軟限幅在 [-1, 1]；啟動時從靜音淡入。
+  * `MiniaudioAudio` 把混音器接到播放裝置：主迴圈只寫原子變數，音訊執行緒讀取後混音，不加鎖。
+  * `audio_lab`（`audio/tests/audio_lab.cpp`）支援 CLI 參數，執行中可即時輸入指令調整場景、密度、風向與各個 tau；另有 `render_wav` 離線渲染成 WAV 試聽。獨立建置腳本在 `audio/scripts/`。
+  * 與計畫的出入：miniaudio 單檔標頭放在 `audio/third_party/miniaudio/`（約 4 MB，直接放進 repo，離線與 CI 都不需要額外下載）；`audio/include/` 目前只有 `audio.h`；`visual/scripts/` 沒有建立。
+* **階段四（整合與聯測）：完成，Windows 已實機驗證**
+  * 主迴圈每幀組出 `AudioParams` 並呼叫音效模組的 `update`；有聲音、啟動淡入、切換場景淡入淡出，都符合預期。
+  * **取消外層 `scripts/`**：整併編譯沿用根目錄的 `build.bat`／`build.sh`，兩者本來就會自動收集 `visual/src/` 與 `audio/src/` 的 `.cpp`（macOS 另外連結 CoreAudio 等 frameworks），多一層外層腳本沒有好處。
+  * 回歸測試（golden）改用 `visual/tests/golden/audio_stub.cpp`，永遠回傳 `NullAudio`，所以測試不會發出聲音，輸出雜湊與改動前完全一致。
+  * CI 在三個平台跑音效單元測試（含 macOS 的 ASan／UBSan）並編譯 `audio_lab`。
+
+### 已知問題與待辦
+
+1. **聽感調校（最主要的剩餘工作）**：雨滴刺耳（脈衝的高頻成分太重，濾波不足）；整體偏小聲（RMS 約 0.02 ~ 0.04，預設 master 0.5）；風聲偏弱（風向 pan 的左右比約 1.4 倍）。建議另開分支，用 `audio_lab` 邊聽邊調。
+2. **macOS 實機聲音尚未驗證**：CI 只證明編得過、沒有裝置時不會當掉，沒有證明 Intel Mac 真的出聲；ARM Mac 同理（優先度較低）。
+3. **靜音沒有畫面提示**：按 `M` 後看不出是否靜音。顯示在看板上會改變回歸測試的輸出，需要連同預期輸出一起更新。
+4. **音軌來源尚未抽象**：見階段二；只有在決定改用錄製或製作的音檔時才需要處理。
+5. **音訊裝置異常行為未測**：例如播放中拔掉耳機、系統切換預設輸出裝置，目前沒有驗證過。
+6. **`assets/` 與 `visual/scripts/` 尚未建立**：前者等有音檔需求再建，後者目前沒有需求。
+
+### 專案名稱
+
+專案已不只是 Matrix 一個場景，而是 Matrix、Rain、Snow 加環境音，「matrix」這個 repo 名稱不再準確。處理分兩層：
+
+* **GitHub repo 改名**：成本低，GitHub 會自動把舊網址導到新網址、CI 不受影響；本地只需 `git remote set-url origin <新網址>`。
+* **程式內的名稱**：`build/matrix(.exe)`、環境變數 `MATRIX_AUDIO`、文件描述、本機資料夾路徑等，等 repo 名稱確定後，另開一個 PR 一次處理。
+* 名稱尚未決定。方向是涵蓋「終端機、ASCII、氣氛」但不綁定單一場景（例如 `ascii-ambience`、`term-ambience`、`ascii-weather`）；「Matrix」保留在場景名稱裡。
