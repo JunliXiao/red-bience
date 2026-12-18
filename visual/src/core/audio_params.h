@@ -3,6 +3,7 @@
 
 #include <cstddef>
 
+#include "audio.h"
 #include "core/scene.h"
 #include "core/wind.h"
 
@@ -23,4 +24,15 @@ inline AudioParams makeAudioParams(std::size_t sceneIdx, const Scene& scene, con
     p.wind = wind.cur;
     p.muted = muted;
     return p;
+}
+
+// 轉成音效模組自己的快照（兩邊各自定義欄位，音效模組不認識 visual/）
+inline AudioState toAudioState(const AudioParams& p) {
+    AudioState s;
+    s.scene = p.scene;
+    s.density = p.density;
+    s.speed = p.speed;
+    s.wind = p.wind;
+    s.muted = p.muted;
+    return s;
 }

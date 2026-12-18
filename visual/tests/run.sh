@@ -11,7 +11,7 @@ fail=0
 
 for t in tests/unit/*.cpp; do
     name=$(basename "$t" .cpp)
-    if ! g++ -std=c++17 -O1 -g -fsanitize=address,undefined -Isrc "$t" -o "$BUILD/unit/$name"; then
+    if ! g++ -std=c++17 -O1 -g -fsanitize=address,undefined -Isrc -I../audio/include "$t" -o "$BUILD/unit/$name"; then
         echo "unit: $name  BUILD FAILED"; fail=1; continue
     fi
     if out=$("$BUILD/unit/$name" 2>&1); then

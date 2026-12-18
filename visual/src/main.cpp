@@ -103,14 +103,7 @@ int main() {
         wind.step(dt);
         scene.update(dt);
         // 把場景狀態轉成音效模組的快照，交給它推進
-        const AudioParams ap = makeAudioParams(sceneIdx, scene, wind, muted);
-        AudioState as;
-        as.scene = ap.scene;
-        as.density = ap.density;
-        as.speed = ap.speed;
-        as.wind = ap.wind;
-        as.muted = ap.muted;
-        audio->update(dt, as);
+        audio->update(dt, toAudioState(makeAudioParams(sceneIdx, scene, wind, muted)));
         frameClock.waitNextFrame();
     }
 
