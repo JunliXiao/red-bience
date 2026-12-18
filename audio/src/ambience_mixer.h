@@ -23,6 +23,9 @@ public:
 
     explicit AmbienceMixer(float sampleRate, MixerTuning tuning = {}, std::uint32_t seed = 1);
 
+    // 換平滑常數與總音量（下一個 render 起生效）
+    void setTuning(const MixerTuning& t) { tuning_ = t; }
+
     // 設定目標狀態。非有限值（NaN/Inf）沿用上一個值；範圍會被夾住；scene 超出範圍代表全部淡出。
     void setTarget(const AudioState& s);
 
@@ -57,7 +60,7 @@ private:
     // 平滑後的值
     float density_ = 0.5f, speed_ = 0.5f, wind_ = 0.0f;
     float sceneGain_[kScenes] = {0, 0, 0};
-    float muteGain_ = 1.0f;
+    float muteGain_ = 0.0f;   // 從靜音淡入，啟動時不會突然爆一聲
 
     // 合成器內部狀態
     double phase_[8] = {0, 0, 0, 0, 0, 0, 0, 0};
