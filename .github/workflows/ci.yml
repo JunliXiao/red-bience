@@ -24,6 +24,10 @@ jobs:
         shell: cmd
         run: call visual\tests\run_unit.bat
 
+      - name: Audio tests
+        shell: cmd
+        run: call audio\tests\run_unit.bat
+
   macos:
     name: macOS ${{ matrix.arch }}
     strategy:
@@ -54,3 +58,6 @@ jobs:
               -Isrc "$t" -o "build/unit/$name" && "build/unit/$name" || { echo "FAILED: $name"; failed=1; }
           done
           exit $failed
+
+      - name: Audio tests (ASan / UBSan)
+        run: CXX=c++ bash audio/tests/run.sh

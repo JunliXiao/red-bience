@@ -1,0 +1,26 @@
+@echo off
+setlocal enabledelayedexpansion
+rem Builds and runs the audio module tests with g++. Run from anywhere.
+cd /d "%~dp0.."
+if not exist build mkdir build
+set FAILED=0
+for %%t in (tests\*_test.cpp) do (
+    g++ -std=c++17 -O1 -g -Iinclude %%t src\audio.cpp -o build\%%~nt.exe
+    if errorlevel 1 (
+        echo %%~nt: BUILD FAILED
+        set FAILED=1
+    ) else (
+        build\%%~nt.exe >nul
+        if errorlevel 1 (
+            echo %%~nt: FAILED
+            set FAILED=1
+        ) else (
+            echo %%~nt: ok
+        )
+    )
+)
+if "!FAILED!"=="1" (
+    echo SOME TESTS FAILED
+    exit /b 1
+)
+echo ALL AUDIO TESTS PASSED

@@ -8,6 +8,7 @@
 #include <memory>
 #include <vector>
 
+#include "audio.h"
 #include "core/audio_params.h"
 #include "core/info_panel.h"
 #include "core/renderer.h"
@@ -36,10 +37,12 @@ int main() {
     std::srand(static_cast<unsigned int>(std::time(nullptr)));
 
     Wind wind; // 風：Rain、Snow 共用，由外殼持有
-    bool muted = false; // 靜音（M 鍵）；音效模組接上之前只是個旗標
+    bool muted = false; // 靜音（M 鍵）
 
     std::vector<std::unique_ptr<Scene>> scenes = makeAllScenes(wind);
     size_t sceneIdx = 0;
+
+    std::unique_ptr<IAudio> audio = makeAudio(); // 環境音；失敗時是空實作，不影響畫面
 
     Renderer renderer;
     InfoPanel panel;
@@ -99,9 +102,15 @@ int main() {
         const float dt = frameClock.consumeDt();
         wind.step(dt);
         scene.update(dt);
-        // 音效狀態快照：目前還沒有消費者，接上音效模組時在這裡呼叫 update(dt, audioParams)
-        const AudioParams audioParams = makeAudioParams(sceneIdx, scene, wind, muted);
-        (void)audioParams;
+        // 把場景狀態轉成音效模組的快照，交給它推進
+        const AudioParams ap = makeAudioParams(sceneIdx, scene, wind, muted);
+        AudioState as;
+        as.scene = ap.scene;
+        as.density = ap.density;
+        as.speed = ap.speed;
+        as.wind = ap.wind;
+        as.muted = ap.muted;
+        audio->update(dt, as);
         frameClock.waitNextFrame();
     }
 
