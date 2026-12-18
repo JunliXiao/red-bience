@@ -63,6 +63,11 @@ int nextByte(int timeoutMs) {
 } // namespace
 
 ConsoleSession::ConsoleSession() {
+    // 這三個成員只有 Windows 實作用得到（這裡的狀態放在上面的檔案層變數）；引用一下，避免 clang 的未使用警告
+    (void)out_;
+    (void)in_;
+    (void)origInMode_;
+
     // 逐鍵讀取、不回顯。關掉 ISIG 讓 Ctrl+C 變成一般按鍵（碼 3），由主迴圈正常結束；
     // 關掉 ICRNL 讓 Enter 維持 '\r'（和 Windows 一致）。
     if (tcgetattr(STDIN_FILENO, &g_origTermios) == 0) {
