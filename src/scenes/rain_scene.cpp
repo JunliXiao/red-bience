@@ -139,6 +139,12 @@ public:
         return false;                                      // 配色固定，不需要整幀重畫
     }
 
+    SceneAmbience ambience() const override {
+        SceneAmbience a;   // 落速固定，speed 維持預設值
+        a.density = levelFraction(densityLevel_, DENSITY_LEVEL_COUNT);
+        return a;
+    }
+
     const char* const* palette() const override { return pal_; }
 
 private:
