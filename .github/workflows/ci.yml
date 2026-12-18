@@ -22,7 +22,7 @@ jobs:
 
       - name: Unit tests
         shell: cmd
-        run: call tests\run_unit.bat
+        run: call visual\tests\run_unit.bat
 
   macos:
     name: macOS ${{ matrix.arch }}
@@ -41,8 +41,9 @@ jobs:
       - name: Build
         run: bash build.sh
 
-      # 不用 tests/run.sh：它包含回歸測試，預期輸出依賴產生時所在平台的 rand()
+      # 不用 visual/tests/run.sh：它包含回歸測試，預期輸出依賴產生時所在平台的 rand()
       - name: Unit tests (ASan / UBSan)
+        working-directory: visual
         run: |
           mkdir -p build/unit
           failed=0

@@ -8,6 +8,7 @@
 #include <memory>
 #include <vector>
 
+#include "core/audio_params.h"
 #include "core/info_panel.h"
 #include "core/renderer.h"
 #include "core/scene.h"
@@ -35,6 +36,7 @@ int main() {
     std::srand(static_cast<unsigned int>(std::time(nullptr)));
 
     Wind wind; // 風：Rain、Snow 共用，由外殼持有
+    bool muted = false; // 靜音（M 鍵）；音效模組接上之前只是個旗標
 
     std::vector<std::unique_ptr<Scene>> scenes = makeAllScenes(wind);
     size_t sceneIdx = 0;
@@ -60,6 +62,8 @@ int main() {
             const int key = console.readKey();
             if (key == '\r') {                          // Enter：看板開關
                 panel.toggle();
+            } else if (key == 'M') {                    // M：靜音開關
+                muted = !muted;
             } else if (key == 'A' || key == 'S') {      // A / S：上一個 / 下一個場景（循環）
                 const size_t n = scenes.size();
                 switchTo(key == 'A' ? (sceneIdx + n - 1) % n : (sceneIdx + 1) % n);
@@ -95,6 +99,9 @@ int main() {
         const float dt = frameClock.consumeDt();
         wind.step(dt);
         scene.update(dt);
+        // 音效狀態快照：目前還沒有消費者，接上音效模組時在這裡呼叫 update(dt, audioParams)
+        const AudioParams audioParams = makeAudioParams(sceneIdx, scene, wind, muted);
+        (void)audioParams;
         frameClock.waitNextFrame();
     }
 

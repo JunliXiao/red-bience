@@ -132,6 +132,10 @@ public:
         }
     }
 
+    SceneAmbience ambience() const override {
+        return {levelFraction(densityLevel_, DENSITY_LEVEL_COUNT), levelFraction(speedLevel_, SPEED_LEVEL_COUNT)};
+    }
+
     const char* const* palette() const override { return pal_; }
 
 private:

@@ -6,6 +6,12 @@
 #include <cstdlib>
 #include <string>
 
+// 檔位 → 0 ~ 1 的相對位置；只有一檔（沒有可調的維度）時回傳 0.5
+inline float levelFraction(int level, int count) {
+    if (count <= 1) return 0.5f;
+    return static_cast<float>(level) / static_cast<float>(count - 1);
+}
+
 // 把一個 BMP 碼點編成 UTF-8 附加到字串尾端
 inline void appendUtf8(std::string& s, uint16_t cp) {
     if (cp < 0x80) {

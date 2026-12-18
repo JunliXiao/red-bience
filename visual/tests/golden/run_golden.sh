@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 回歸測試：用假的 Win32 環境編譯並執行完整程式，依 scenarios.txt 跑各情境，
-# 把輸出的 sha256 與 expected.sha256 比對。用法：bash tests/golden/run_golden.sh [--update]
+# 把輸出的 sha256 與 expected.sha256 比對。用法：bash visual/tests/golden/run_golden.sh [--update]
 set -u
 cd "$(dirname "$0")/../.."
 OUT="${BUILD_DIR:-build}/golden"

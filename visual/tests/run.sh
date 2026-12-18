@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 跑全部測試：單元測試（ASAN/UBSAN）＋回歸。需要 Linux / WSL / MSYS2 與 g++。
-# 用法：bash tests/run.sh            全部
-#       bash tests/run.sh --update   重新產生回歸的預期輸出（只在確定行為改變是預期內的時候用）
+# 用法：bash visual/tests/run.sh            全部
+#       bash visual/tests/run.sh --update   重新產生回歸的預期輸出（只在確定行為改變是預期內的時候用）
 set -u
 cd "$(dirname "$0")/.."
 BUILD="${BUILD_DIR:-build}"   # 編譯輸出目錄；放在不能執行檔案的磁碟上時，用 BUILD_DIR=/tmp/xxx 指定

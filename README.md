@@ -9,17 +9,17 @@
 
 會自動收集 `src\` 底下所有 `.cpp`，輸出 `build\matrix.exe`。`info.rc` 與 `info.o` 由本機自備（不在版控裡），`info.o` 放在專案根目錄。
 
-### macOS（尚未實機驗證）
+### macOS（Intel 已實機驗證）
 需要 Xcode Command Line Tools（`xcode-select --install`）。在專案根目錄執行：
 
     bash build.sh
     ./build/matrix
 
-
 ## 按鍵
 | 範圍 | 按鍵 | 作用 |
 |---|---|---|
 | 全域 | Enter | 中央看板開關（啟動時開啟） |
+| 全域 | M | 靜音開關（音效尚未接上） |
 | 全域 | A / S | 上一個 / 下一個場景（循環） |
 | 全域 | Q、Esc | 離開 |
 | Matrix | Space | 換配色 |
@@ -33,18 +33,21 @@
 
 ## 目錄
     docs/DESIGN.md        設計規格
-    src/
-      main.cpp            外殼：主迴圈、全域按鍵、場景切換
-      core/               型別、Scene 介面、風、小工具、Renderer、InfoPanel（不依賴任何平台）
-      platform/           作業系統相關（介面 platform.h，實作 platform_win32.cpp）
-      scenes/             各場景（一個場景一個 .cpp）與場景清單
-    tests/
-      unit/               單元測試（只依賴標準函式庫）
-      golden/             回歸測試：用假的 Win32 環境跑完整程式，逐位元組比對輸出
-    build/                編譯輸出
+    build.bat / build.sh  建置（Windows / macOS）
+    .github/workflows/    CI（PR 時自動執行，也可手動執行）
+    visual/               畫面模組（之後會有並列的 audio/）
+      src/
+        main.cpp          外殼：主迴圈、全域按鍵、場景切換
+        core/             型別、Scene 介面、風、小工具、Renderer、InfoPanel（不依賴任何平台）
+        platform/         作業系統相關（介面 platform.h，實作 platform_win32.cpp 與 platform_posix.cpp）
+        scenes/           各場景（一個場景一個 .cpp）與場景清單
+      tests/
+        unit/             單元測試（只依賴標準函式庫）
+        golden/           回歸測試：用假的 Win32 環境跑完整程式，逐位元組比對輸出
+    build/                編譯輸出（根目錄的建置腳本）；測試的編譯輸出在 visual/build/
 
-新增場景：在 `src/scenes/` 加 `xxx_scene.cpp`，在 `factories.h` 與 `scenes.cpp` 各加一行。
+新增場景：在 `visual/src/scenes/` 加 `xxx_scene.cpp`，在 `factories.h` 與 `scenes.cpp` 各加一行。
 
 ## 測試
-- Windows：`tests\run_unit.bat`（單元測試，需要 g++）
-- Linux / WSL / MSYS2：`bash tests/run.sh`（單元測試加 ASAN/UBSAN，再加回歸）；行為有預期內的改變時，用 `bash tests/run.sh --update` 更新回歸的預期輸出
+- Windows：`visual\tests\run_unit.bat`（單元測試，需要 g++）
+- Linux / WSL / MSYS2：`bash visual/tests/run.sh`（單元測試加 ASAN/UBSAN，再加回歸）；行為有預期內的改變時，用 `bash visual/tests/run.sh --update` 更新回歸的預期輸出
