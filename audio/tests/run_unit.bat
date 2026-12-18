@@ -5,7 +5,7 @@ cd /d "%~dp0.."
 if not exist build mkdir build
 set FAILED=0
 for %%t in (tests\*_test.cpp) do (
-    g++ -std=c++17 -O1 -g -Iinclude %%t src\audio.cpp -o build\%%~nt.exe
+    g++ -std=c++17 -O1 -g -Iinclude -Isrc %%t src\audio.cpp src\ambience_mixer.cpp -o build\%%~nt.exe
     if errorlevel 1 (
         echo %%~nt: BUILD FAILED
         set FAILED=1

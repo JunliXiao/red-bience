@@ -7,7 +7,7 @@ mkdir -p "$BUILD"
 fail=0
 for t in tests/*_test.cpp; do
     name=$(basename "$t" .cpp)
-    if ! "${CXX:-g++}" -std=c++17 -O1 -g -fsanitize=address,undefined -Iinclude "$t" src/audio.cpp -o "$BUILD/$name"; then
+    if ! "${CXX:-g++}" -std=c++17 -O1 -g -fsanitize=address,undefined -Iinclude -Isrc "$t" src/*.cpp -o "$BUILD/$name"; then
         echo "audio: $name  BUILD FAILED"; fail=1; continue
     fi
     if out=$("$BUILD/$name" 2>&1); then echo "audio: $name  ok  ($(echo "$out" | tail -1))"
