@@ -36,7 +36,7 @@
     build.bat / build.sh  建置（Windows / macOS）
     .github/workflows/    CI（PR 時自動執行，也可手動執行）
     visual/               畫面模組
-    audio/                音效模組（include/ 介面、src/ 實作、tests/；目前只有空實作 NullAudio）
+    audio/                音效模組（include/ 介面、src/ 實作、tests/；環境音以程式合成，miniaudio 播放；`MATRIX_AUDIO=off` 可關閉）
       src/
         main.cpp          外殼：主迴圈、全域按鍵、場景切換
         core/             型別、Scene 介面、風、小工具、Renderer、InfoPanel（不依賴任何平台）
@@ -52,3 +52,7 @@
 ## 測試
 - Windows：`visual\tests\run_unit.bat`（單元測試，需要 g++）
 - Linux / WSL / MSYS2：`bash visual/tests/run.sh`（單元測試加 ASAN/UBSAN，再加回歸）；行為有預期內的改變時，用 `bash visual/tests/run.sh --update` 更新回歸的預期輸出；音效模組：`audio\tests\run_unit.bat` 或 `bash audio/tests/run.sh`
+
+## 音效調校
+- 單獨試聽環境音（不用跑整支動畫）：`audio\scripts\build_lab.bat` 或 `bash audio/scripts/build_lab.sh`，產生 `audio/build/audio_lab`；執行中可輸入 `scene 1`、`d 0.8`、`w -1`、`mute`、`tau density 2`、`show`、`q` 等指令即時調整，指令列表見 `audio/tests/audio_lab.cpp` 開頭。
+- 離線渲染成 WAV：`audio/build/render_wav`（用法在 `audio/tests/render_wav.cpp` 開頭）。

@@ -146,7 +146,7 @@
 
 ## 12. 音效介面
 
-音效模組 `audio/`（開發計畫見 [AMBIENCE_AUDIO_DEV_PLAN](AMBIENCE_AUDIO_DEV_PLAN.md)）目前只有空實作 `NullAudio`，已接進主迴圈，還不會發出聲音。外殼備好給它的資料：
+音效模組 `audio/`（開發計畫見 [AMBIENCE_AUDIO_DEV_PLAN](AMBIENCE_AUDIO_DEV_PLAN.md)）已接進主迴圈：`AmbienceMixer`（`audio/src/ambience_mixer.*`，純 DSP）用程式合成各場景的暫代環境音，`MiniaudioAudio` 透過 miniaudio（`audio/third_party/miniaudio/`）送到播放裝置。音訊裝置開不起來、或環境變數 `MATRIX_AUDIO=off` 時，退回 `NullAudio`。外殼備好給它的資料：
 
 - 場景提供 `ambience()`：`density`、`speed`，都是 0 ~ 1 的相對位置（由檔位換算，`levelFraction`）。場景沒有那個維度時回傳 0.5（雨雪的落速固定）。密度用**目標檔位**，不是實際粒子數，平滑過渡交給音效端。
 - 外殼每幀（步驟 5 推進之後）用 `makeAudioParams()` 組出 `AudioParams`：場景索引、`density`、`speed`、風（`Wind::cur`，-1 ~ +1）、靜音。再轉成音效模組自己的 `AudioState`（`audio/include/audio.h`，兩邊各自定義，音效模組不認識 `visual/`），呼叫 `IAudio::update(dt, state)`。

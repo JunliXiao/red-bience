@@ -1,5 +1,17 @@
 #include "audio.h"
 
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "miniaudio_audio.h"
+
 std::unique_ptr<IAudio> makeAudio() {
-    return std::make_unique<NullAudio>();
+    // 環境變數 MATRIX_AUDIO=off：強制不要聲音（無頭環境、測試、單純想安靜時）
+    const char* env = std::getenv("MATRIX_AUDIO");
+    if (env && std::strcmp(env, "off") == 0) return std::make_unique<NullAudio>();
+
+    auto audio = std::make_unique<MiniaudioAudio>();
+    if (!audio->start()) return std::make_unique<NullAudio>();   // 沒有裝置或被占用：靜音繼續跑，畫面不受影響
+    return audio;
 }

@@ -28,6 +28,10 @@ jobs:
         shell: cmd
         run: call audio\tests\run_unit.bat
 
+      - name: Build audio_lab
+        shell: cmd
+        run: call audio\scripts\build_lab.bat
+
   macos:
     name: macOS ${{ matrix.arch }}
     strategy:
@@ -61,3 +65,6 @@ jobs:
 
       - name: Audio tests (ASan / UBSan)
         run: CXX=c++ bash audio/tests/run.sh
+
+      - name: Build audio_lab
+        run: bash audio/scripts/build_lab.sh
