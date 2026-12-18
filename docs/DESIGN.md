@@ -11,7 +11,8 @@
 - `scenes/` 只依賴 `core/`。每個場景一個 `.cpp`，類別與參數都不外洩，對外只有工廠函式。
 - `main.cpp` 負責組裝，可以依賴以上全部。
 - **可驗證的規則**：`core/` 與 `scenes/` 在沒有任何 Win32 標頭的環境下必須能編譯；單元測試就是這樣建置的。
-- include 一律以 `src/` 為根（建置時 `-Isrc`），例如 `#include "core/types.h"`。
+- 以下路徑除非另有說明，都相對於 `visual/`（畫面模組的根目錄；測試腳本也以它為工作目錄）。
+- include 一律以 `visual/src/` 為根（建置時 `-Ivisual/src`），例如 `#include "core/types.h"`。
 
 ## 2. 一幀的流程與所有權
 
