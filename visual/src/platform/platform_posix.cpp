@@ -10,6 +10,18 @@
 #ifdef __APPLE__
 #include <mach/mach.h>
 #include <sys/sysctl.h>
+
+// Carbon / CoreFoundation 的輸入法 API（不 include <Carbon/Carbon.h> 或 <CoreFoundation/CoreFoundation.h>，
+// 因為它們會帶進 MacTypes.h 的舊式 struct Rect，與 core/types.h 的 Rect 撞名）
+struct __TISInputSource;
+using TISInputSourceRef = __TISInputSource*;
+extern "C" {
+unsigned char CFEqual(const void* cf1, const void* cf2);
+void CFRelease(const void* cf);
+TISInputSourceRef TISCopyCurrentKeyboardInputSource(void);
+TISInputSourceRef TISCopyCurrentASCIICapableKeyboardInputSource(void);
+std::int32_t TISSelectInputSource(TISInputSourceRef inputSource);
+}
 #endif
 
 #include <cerrno>
@@ -30,6 +42,32 @@ constexpr int  ESC_TIMEOUT_MS = 30;   // 單獨的 Esc 和方向鍵序列開頭�
 termios     g_origTermios;
 bool        g_haveTermios = false;
 std::string g_input;                  // 已經讀進來、還沒被 readKey() 取走的位元組
+
+#ifdef __APPLE__
+// 啟動時切到英文輸入法（避開 macOS Terminal.app 在全螢幕重繪下開啟中文組字框可能當機的問題，
+// 也讓按鍵直接有反應），結束時還原。只從 ConsoleSession 建構／解構呼叫，不放進訊號處理函式。
+TISInputSourceRef g_origInputSource = nullptr;
+
+void switchToAsciiInput() {
+    TISInputSourceRef cur = TISCopyCurrentKeyboardInputSource();
+    TISInputSourceRef ascii = TISCopyCurrentASCIICapableKeyboardInputSource();
+    if (cur && ascii && !CFEqual(cur, ascii)) {
+        if (TISSelectInputSource(ascii) == 0) {
+            g_origInputSource = cur;
+            cur = nullptr;
+        }
+    }
+    if (cur) CFRelease(cur);
+    if (ascii) CFRelease(ascii);
+}
+
+void restoreInputSource() {
+    if (!g_origInputSource) return;
+    TISSelectInputSource(g_origInputSource);
+    CFRelease(g_origInputSource);
+    g_origInputSource = nullptr;
+}
+#endif
 
 // 被訊號終止時解構子不會執行，所以在這裡還原終端機（只用 async-signal-safe 的呼叫）
 void restoreAndReraise(int sig) {
@@ -87,9 +125,16 @@ ConsoleSession::ConsoleSession() {
 
     // 隱藏游標並清空螢幕
     write("\x1B[?25l\x1B[2J");
+
+#ifdef __APPLE__
+    switchToAsciiInput();
+#endif
 }
 
 ConsoleSession::~ConsoleSession() {
+#ifdef __APPLE__
+    restoreInputSource();
+#endif
     write(RESTORE_SEQ);
     if (g_haveTermios) tcsetattr(STDIN_FILENO, TCSANOW, &g_origTermios);
 }

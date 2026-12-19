@@ -1,5 +1,5 @@
 // 平台層的介面：主控台輸入輸出、影格計時、系統讀數取樣（規則見 docs/DESIGN.md §1）。
-// 與作業系統無關（不含任何平台型別）；目前的實作是 platform_win32.cpp。
+// 與作業系統無關（不含任何平台型別）；目前的實作是 platform_win32.cpp（Windows）與 platform_posix.cpp（macOS）。
 #pragma once
 
 #include <cstddef>

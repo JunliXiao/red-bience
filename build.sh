@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")"
 mkdir -p build
 FRAMEWORKS=""
-[ "$(uname)" = Darwin ] && FRAMEWORKS="-framework CoreFoundation -framework CoreAudio -framework AudioToolbox"
+[ "$(uname)" = Darwin ] && FRAMEWORKS="-framework CoreFoundation -framework CoreAudio -framework AudioToolbox -framework Carbon"
 "${CXX:-c++}" -O3 -std=c++17 -Wall -Wextra -pthread -Ivisual/src -Iaudio/include -Iaudio/src -isystem audio/third_party/miniaudio \
     $(find visual/src audio/src -name '*.cpp' ! -name 'platform_win32.cpp') \
     $FRAMEWORKS -o build/matrix

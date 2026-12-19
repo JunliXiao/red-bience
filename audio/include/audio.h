@@ -27,5 +27,5 @@ public:
     void update(float, const AudioState&) override {}
 };
 
-// 建立目前可用的音訊實作。現階段一律回傳 NullAudio；之後有 miniaudio 實作時，失敗也要退回 NullAudio，不可回傳 nullptr。
+// 建立目前可用的音訊實作；裝置開不起來或停用音效時退回 NullAudio，不可回傳 nullptr。
 std::unique_ptr<IAudio> makeAudio();

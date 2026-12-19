@@ -1,6 +1,6 @@
 // main.cpp — 外殼：主迴圈、全域按鍵、場景切換。
 // 整體設計（分層、一幀的流程、按鍵歸屬）見 docs/DESIGN.md；下面主迴圈的步驟編號對應 §2。
-// 編譯：在專案根目錄執行 build.bat。
+// 編譯：在專案根目錄執行 build.bat（Windows）或 bash build.sh（macOS）。
 
 #include <cstddef>
 #include <cstdlib>
