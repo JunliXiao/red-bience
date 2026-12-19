@@ -2,3 +2,5 @@ build/
 *.exe
 info.*
 desktop.ini
+.DS_Store
+audio/assets/*.mp3
