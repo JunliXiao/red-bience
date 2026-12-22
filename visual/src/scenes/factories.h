@@ -4,9 +4,11 @@
 
 #include <memory>
 
+#include "core/density.h"
 #include "core/scene.h"
 #include "core/wind.h"
 
-std::unique_ptr<Scene> makeMatrixScene();
-std::unique_ptr<Scene> makeRainScene(Wind& wind);   // 風向由外殼持有，與 Snow 共用
-std::unique_ptr<Scene> makeSnowScene(Wind& wind);
+// 風向（Rain、Snow）與密度（三個場景）由外殼持有、共用；場景只讀取密度
+std::unique_ptr<Scene> makeMatrixScene(const Density& density);
+std::unique_ptr<Scene> makeRainScene(Wind& wind, const Density& density);
+std::unique_ptr<Scene> makeSnowScene(Wind& wind, const Density& density);

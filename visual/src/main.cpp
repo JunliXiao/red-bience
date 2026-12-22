@@ -10,6 +10,7 @@
 
 #include "audio.h"
 #include "core/audio_params.h"
+#include "core/density.h"
 #include "core/info_panel.h"
 #include "core/renderer.h"
 #include "core/scene.h"
@@ -37,9 +38,10 @@ int main() {
     std::srand(static_cast<unsigned int>(std::time(nullptr)));
 
     Wind wind; // 風：Rain、Snow 共用，由外殼持有
+    Density density; // 密度：三個場景共用，由外殼持有（Z / X），切換場景時不會重置
     bool muted = false; // 靜音（M 鍵）
 
-    std::vector<std::unique_ptr<Scene>> scenes = makeAllScenes(wind);
+    std::vector<std::unique_ptr<Scene>> scenes = makeAllScenes(wind, density);
     size_t sceneIdx = 0;
 
     std::unique_ptr<IAudio> audio = makeAudio(); // 環境音；失敗時是空實作，不影響畫面
@@ -67,6 +69,8 @@ int main() {
                 panel.toggle();
             } else if (key == 'M') {                    // M：靜音開關
                 muted = !muted;
+            } else if (density.handleKey(key)) {        // Z / X：密度減低 / 升高
+                // 只改共用的檔位；場景在下一次 update() 自己跟上
             } else if (key == 'A' || key == 'S') {      // A / S：上一個 / 下一個場景（循環）
                 const size_t n = scenes.size();
                 switchTo(key == 'A' ? (sceneIdx + n - 1) % n : (sceneIdx + 1) % n);

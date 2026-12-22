@@ -31,7 +31,6 @@ constexpr float SNOW_SWAY_FREQ_MAX = 2.0f;
 
 // X 鍵：密度，每格畫面面積平均有幾片雪，由稀疏到密集（檔位數 = 陣列長度）
 constexpr float SNOW_DENSITY_LEVELS[] = {0.012f, 0.03f, 0.07f};
-constexpr int   SNOW_DEFAULT_DENSITY_LEVEL = 1;
 
 // 雪花的橫向速度 = 側風風速 × SNOW_WIND_FOLLOW（1 = 完全跟著風走）；垂直速度不受風影響。
 // 雪的自然落速慢，同一陣風下比雨飄得斜得多；遠層的橫向速度依落速比例縮小（見 docs/DESIGN.md §6）。
@@ -70,7 +69,7 @@ static_assert(snowGlyphRowsNonEmpty(), "every row of SNOW_GLYPHS needs at least 
 
 class SnowScene : public Scene {
 public:
-    explicit SnowScene(Wind& wind) : wind_(wind) {
+    SnowScene(Wind& wind, const Density& density) : wind_(wind), density_(density) {
         // 調色盤：看板邊框、看板文字，加上每層 × 亮度檔位的色位
         colors_[0] = sgr256(SNOW_PANEL_BORDER_COLOR, true);
         colors_[1] = sgr256(SNOW_PANEL_TEXT_COLOR, true);
@@ -142,16 +141,13 @@ public:
     }
 
     bool onKey(int key) override {
-        if (wind_.handleKey(key)) return false;            // ← →：風向（風的狀態與 Rain 共用）
-        if (const int d = densityKeyDelta(key)) {          // Z / X：密度減低 / 升高（到頭停住）
-            densityLevel_ = stepLevel(densityLevel_, d, DENSITY_LEVEL_COUNT);   // 只改目標；實際數量在 update() 裡漸進地趕上
-        }
-        return false;                                      // 配色固定，不需要整幀重畫
+        wind_.handleKey(key);   // ← →：風向（風的狀態與 Rain 共用）
+        return false;           // 配色固定，不需要整幀重畫；密度由外殼處理（Z / X），實際數量在 update() 裡漸進地趕上
     }
 
     SceneAmbience ambience() const override {
         SceneAmbience a;   // 落速固定，speed 維持預設值
-        a.density = levelFraction(densityLevel_, DENSITY_LEVEL_COUNT);
+        a.density = levelFraction(density_.level, DENSITY_LEVEL_COUNT);
         return a;
     }
 
@@ -167,8 +163,7 @@ private:
     static_assert(SNOW_FADE_STEPS >= 1, "SNOW_FADE_STEPS must be at least 1");
     static_assert(PAL_SCENE_0 + LAYERS * SNOW_FADE_STEPS <= PAL_SIZE,
                   "too many layers / fade steps for the palette (raise PAL_SIZE)");
-    static_assert(SNOW_DEFAULT_DENSITY_LEVEL >= 0 && SNOW_DEFAULT_DENSITY_LEVEL < DENSITY_LEVEL_COUNT,
-                  "SNOW_DEFAULT_DENSITY_LEVEL is out of range");
+    static_assert(DENSITY_LEVEL_COUNT == DENSITY_LEVELS, "SNOW_DENSITY_LEVELS must have DENSITY_LEVELS entries (shared density)");
     static constexpr float TWO_PI = 6.28318531f;
 
     // 調色盤索引：第 layer 層、亮度檔位 level
@@ -201,7 +196,7 @@ private:
     }
 
     size_t targetCount(int layer) const {
-        const double total = static_cast<double>(width_) * height_ * SNOW_DENSITY_LEVELS[densityLevel_];
+        const double total = static_cast<double>(width_) * height_ * SNOW_DENSITY_LEVELS[density_.level];
         return static_cast<size_t>(std::lround(total * SNOW_LAYER_SHARE_PERCENT[layer] / 100.0));
     }
 
@@ -219,8 +214,8 @@ private:
     }
 
     Wind& wind_;
+    const Density& density_;   // 外殼持有、三個場景共用
     int width_ = 0, height_ = 0;
-    int densityLevel_ = SNOW_DEFAULT_DENSITY_LEVEL;
     std::vector<Flake> layers_[LAYERS];
     PopulationState pop_[LAYERS];
     std::vector<uint16_t> glyphs_[LAYERS];
@@ -230,4 +225,4 @@ private:
 
 } // namespace
 
-std::unique_ptr<Scene> makeSnowScene(Wind& wind) { return std::make_unique<SnowScene>(wind); }
+std::unique_ptr<Scene> makeSnowScene(Wind& wind, const Density& density) { return std::make_unique<SnowScene>(wind, density); }

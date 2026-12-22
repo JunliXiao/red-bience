@@ -21,26 +21,27 @@ int main() {
     assert(near(levelFraction(0, 3), 0.0f) && near(levelFraction(1, 3), 0.5f) && near(levelFraction(2, 3), 1.0f));
     assert(near(levelFraction(0, 1), 0.5f));   // 沒有可調維度 → 中間值
 
-    // 檔位移動：到頭停住、不循環；密度鍵只認 Z（-1）與 X（+1）
+    // 檔位移動：到頭停住、不循環
     assert(stepLevel(1, +1, 3) == 2 && stepLevel(2, +1, 3) == 2 && stepLevel(0, -1, 3) == 0 && stepLevel(2, -1, 3) == 1);
     assert(stepLevel(0, +1, 1) == 0);   // 只有一檔
-    assert(densityKeyDelta('Z') == -1 && densityKeyDelta('X') == 1 && densityKeyDelta('C') == 0 && densityKeyDelta(' ') == 0);
 
     Wind wind;
-    auto matrix = makeMatrixScene();
-    auto rain = makeRainScene(wind);
-    auto snow = makeSnowScene(wind);
+    Density density;
+    auto matrix = makeMatrixScene(density);
+    auto rain = makeRainScene(wind, density);
+    auto snow = makeSnowScene(wind, density);
     for (Scene* s : {matrix.get(), rain.get(), snow.get()}) s->resize(80, 24);
 
     // 預設檔位（密度 / 速度都在中間）
     assert(near(matrix->ambience().density, 0.5f) && near(matrix->ambience().speed, 0.5f));
     assert(near(rain->ambience().density, 0.5f) && near(snow->ambience().density, 0.5f));
 
-    // X 升高、Z 減低密度，到頭停住、不循環：中 → 密 → 密 → 中 → 疏 → 疏 → 中
+    // 共用的密度：X 升高、Z 減低，到頭停住、不循環：中 → 密 → 密 → 中 → 疏 → 疏 → 中；三個場景一起變
     const struct { int key; float want; } densitySteps[] = {
         {'X', 1.0f}, {'X', 1.0f}, {'Z', 0.5f}, {'Z', 0.0f}, {'Z', 0.0f}, {'X', 0.5f}};
     for (const auto& st : densitySteps) {
-        matrix->onKey(st.key); rain->onKey(st.key); snow->onKey(st.key);
+        assert(density.handleKey(st.key));
+        for (Scene* s : {matrix.get(), rain.get(), snow.get()}) assert(!s->onKey(st.key));   // 密度鍵不再由場景處理
         assert(near(matrix->ambience().density, st.want));
         assert(near(rain->ambience().density, st.want));
         assert(near(snow->ambience().density, st.want));
@@ -61,7 +62,7 @@ int main() {
 
     // AudioParams
     wind.cur = -0.25f;
-    rain->onKey('X');   // 密度 → 密（上面的步驟結束在中間）
+    density.handleKey('X');   // 密度 → 密（上面的步驟結束在中間）
     AudioParams p = makeAudioParams(1, *rain, wind, true);
     assert(p.scene == 1 && near(p.density, rain->ambience().density) && near(p.speed, 0.5f));
     assert(near(p.wind, -0.25f) && p.muted);

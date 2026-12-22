@@ -27,7 +27,6 @@ constexpr float RAIN_SPEED_JITTER = 0.1f;                     // 每滴速度的
 
 // X 鍵：密度，每格畫面面積平均有幾滴雨，由稀疏到密集（檔位數 = 陣列長度）
 constexpr float RAIN_DENSITY_LEVELS[] = {0.015f, 0.04f, 0.09f};
-constexpr int   RAIN_DEFAULT_DENSITY_LEVEL = 1;
 
 // 雨滴的橫向速度 = 側風風速 × RAIN_WIND_FOLLOW（1 = 完全跟著風走）；垂直速度不受風影響。
 // 雨絲斜率由側風風速與近層落速自動換算（見 docs/DESIGN.md §6）；斜率 0.5 約等於 '\' 字元本身的傾斜角。
@@ -51,7 +50,7 @@ constexpr int RAIN_PANEL_TEXT_COLOR   = 159;        // 中央看板：文字
 
 class RainScene : public Scene {
 public:
-    explicit RainScene(Wind& wind) : wind_(wind) {
+    RainScene(Wind& wind, const Density& density) : wind_(wind), density_(density) {
         // 調色盤：每層兩個色位（頭部、尾巴）× 亮度檔位，加上看板的邊框與文字
         colors_[0] = sgr256(RAIN_PANEL_BORDER_COLOR, true);
         colors_[1] = sgr256(RAIN_PANEL_TEXT_COLOR, true);
@@ -132,16 +131,13 @@ public:
     }
 
     bool onKey(int key) override {
-        if (wind_.handleKey(key)) return false;            // ← →：風向（風的狀態與 Snow 共用）
-        if (const int d = densityKeyDelta(key)) {          // Z / X：密度減低 / 升高（到頭停住）
-            densityLevel_ = stepLevel(densityLevel_, d, DENSITY_LEVEL_COUNT);   // 只改目標；實際數量在 update() 裡漸進地趕上
-        }
-        return false;                                      // 配色固定，不需要整幀重畫
+        wind_.handleKey(key);   // ← →：風向（風的狀態與 Snow 共用）
+        return false;           // 配色固定，不需要整幀重畫；密度由外殼處理（Z / X），實際數量在 update() 裡漸進地趕上
     }
 
     SceneAmbience ambience() const override {
         SceneAmbience a;   // 落速固定，speed 維持預設值
-        a.density = levelFraction(densityLevel_, DENSITY_LEVEL_COUNT);
+        a.density = levelFraction(density_.level, DENSITY_LEVEL_COUNT);
         return a;
     }
 
@@ -158,8 +154,7 @@ private:
     static_assert(RAIN_FADE_STEPS >= 1, "RAIN_FADE_STEPS must be at least 1");
     static_assert(PAL_SCENE_0 + 2 * LAYERS * RAIN_FADE_STEPS <= PAL_SIZE,
                   "too many layers / fade steps for the palette (raise PAL_SIZE)");
-    static_assert(RAIN_DEFAULT_DENSITY_LEVEL >= 0 && RAIN_DEFAULT_DENSITY_LEVEL < DENSITY_LEVEL_COUNT,
-                  "RAIN_DEFAULT_DENSITY_LEVEL is out of range");
+    static_assert(DENSITY_LEVEL_COUNT == DENSITY_LEVELS, "RAIN_DENSITY_LEVELS must have DENSITY_LEVELS entries (shared density)");
 
     // 調色盤索引：第 layer 層、part（0 = 頭部、1 = 尾巴）、亮度檔位 level
     static uint8_t rainColor(int layer, int part, int level) {
@@ -191,7 +186,7 @@ private:
     }
 
     size_t targetCount(int layer) const {
-        const double total = static_cast<double>(width_) * height_ * RAIN_DENSITY_LEVELS[densityLevel_];
+        const double total = static_cast<double>(width_) * height_ * RAIN_DENSITY_LEVELS[density_.level];
         return static_cast<size_t>(std::lround(total * RAIN_LAYER_SHARE_PERCENT[layer] / 100.0));
     }
 
@@ -209,8 +204,8 @@ private:
     }
 
     Wind& wind_;
+    const Density& density_;   // 外殼持有、三個場景共用
     int width_ = 0, height_ = 0;
-    int densityLevel_ = RAIN_DEFAULT_DENSITY_LEVEL;
     std::vector<Drop> layers_[LAYERS];
     PopulationState pop_[LAYERS];
     std::string colors_[2 + 2 * LAYERS * RAIN_FADE_STEPS];
@@ -219,4 +214,4 @@ private:
 
 } // namespace
 
-std::unique_ptr<Scene> makeRainScene(Wind& wind) { return std::make_unique<RainScene>(wind); }
+std::unique_ptr<Scene> makeRainScene(Wind& wind, const Density& density) { return std::make_unique<RainScene>(wind, density); }
