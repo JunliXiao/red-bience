@@ -113,13 +113,13 @@
 
 ---
 
-## 3. 正式化並清理（路線 B 通過之後）
+## 3. 正式化並清理（已完成）
 
-- [ ] `MiniaudioAudio` 改為讀單一檔案 `music.flac`，套上第 2 項的處理。
-- [ ] 移除三軌讀取（`kLayerFiles` 等）與 `audio/assets/red_bean` 相關的路徑。
-- [ ] 移除程式合成環境音：`AmbienceMixer`、`render_wav`、對應測試。`MixerTuning` 還在用，要搬到仍然需要的地方。
-- [ ] 更新 `docs/DESIGN.md` §12、`README.md`（目錄樹、音效一節）、CI 的音效測試步驟。
-- [ ] `AudioState` 的 `scene`、`speed`、`wind` 保留不動，在介面註解寫明目前沒有使用。
+- [x] `MiniaudioAudio` 改為讀單一檔案 `music.flac`（與 `music.wav`），套上第 2 項的 `SpatialProcessor`。
+- [x] 移除三軌讀取（`kStemFiles` 等）與 `audio/assets/red_bean` 相關的路徑。
+- [x] 移除程式合成環境音：`AmbienceMixer`、`render_wav`、對應測試（`SpatialTuning` 已取代 `MixerTuning`）。
+- [x] 更新 `docs/DESIGN.md` §12、`README.md`（目錄樹、音效一節）、建置與測試腳本。
+- [x] `AudioState` 的 `scene`、`speed`、`wind` 保留不動，在介面註解寫明目前沒有使用。
 
 **驗證**：全部單元測試通過；沒有音樂檔時行為正確；回歸測試（golden）輸出不變。
 

@@ -11,7 +11,7 @@ if errorlevel 1 (
     exit /b 1
 )
 for %%t in (tests\*_test.cpp) do (
-    g++ -std=c++17 -O1 -g -pthread -Iinclude -Isrc -isystem third_party\miniaudio %%t src\audio.cpp src\ambience_mixer.cpp src\spatial_processor.cpp src\miniaudio_audio.cpp build\miniaudio_impl.o -o build\%%~nt.exe
+    g++ -std=c++17 -O1 -g -pthread -Iinclude -Isrc -isystem third_party\miniaudio %%t src\audio.cpp src\spatial_processor.cpp src\miniaudio_audio.cpp build\miniaudio_impl.o -o build\%%~nt.exe
     if errorlevel 1 (
         echo %%~nt: BUILD FAILED
         set FAILED=1

@@ -5,12 +5,13 @@
 #include <cstddef>
 #include <memory>
 
-// 每幀交給音效模組的狀態快照
+// 每幀交給音效模組的狀態快照。
+// 目前只使用 density 與 muted；scene、speed、wind 保留供未來擴充，現階段不影響聲音。
 struct AudioState {
-    std::size_t scene = 0;   // 目前場景索引（對應哪一組環境音）
-    float density = 0.5f;    // 0 ~ 1，場景的疏密程度
-    float speed = 0.5f;      // 0 ~ 1，場景的快慢
-    float wind = 0.0f;       // -1 ~ +1，風向比例（左右聲道平衡的依據）
+    std::size_t scene = 0;   // 目前場景索引（保留，目前未使用）
+    float density = 0.5f;    // 0 ~ 1，場景的疏密程度（控制遠近與空間感）
+    float speed = 0.5f;      // 0 ~ 1，場景的快慢（保留，目前未使用）
+    float wind = 0.0f;       // -1 ~ +1，風向比例（保留，目前未使用）
     bool  muted = false;
 };
 

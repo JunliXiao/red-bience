@@ -21,19 +21,10 @@
 
 namespace {
 
-constexpr int kMaxLayers = 3;
-constexpr const char* kSingleFiles[] = {"music.flac", "music.wav"};
-// 路線 A 三軌疊加（過渡期間保留作對照，路線 B 驗收通過後於步驟 3 移除）
-constexpr const char* kStemFiles[kMaxLayers] = {"red_bean/base.flac", "red_bean/mid.flac", "red_bean/high.flac"};
-
+constexpr const char* kMusicFiles[] = {"music.flac", "music.wav"};
 constexpr ma_uint32 kChunkFrames = 512;
 
 float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
-
-float coefFor(float tau, float sampleRate) {
-    if (!(tau > 1e-4f)) return 1.0f;
-    return 1.0f - std::exp(-1.0f / (tau * sampleRate));
-}
 
 // 取得目前執行檔所在的資料夾；取不到時回傳空路徑
 std::filesystem::path executableDir() {
@@ -70,7 +61,7 @@ std::vector<std::filesystem::path> candidateAssetDirs() {
     return dirs;
 }
 
-// 從單一 decoder 讀取 frames 個立體聲畫格；到結尾自動回到開頭循環播放
+// 從 decoder 讀取 frames 個立體聲畫格；到結尾自動回到開頭循環播放
 void readLooping(ma_decoder* dec, float* out, ma_uint32 frames, ma_uint32 channels) {
     ma_uint64 totalRead = 0;
     bool looped = false;
@@ -93,18 +84,7 @@ void readLooping(ma_decoder* dec, float* out, ma_uint32 frames, ma_uint32 channe
 }  // namespace
 
 struct MiniaudioAudio::Impl {
-    explicit Impl(MixerTuning t)
-        : tuning(t), activeTuning(t), spatial(kSampleRate, makeSpatialFromMixer(t)) {
-        spatialTuning = makeSpatialFromMixer(t);
-    }
-
-    static SpatialTuning makeSpatialFromMixer(const MixerTuning& t) {
-        SpatialTuning s;
-        s.densityTau = t.densityTau;
-        s.muteTau = t.muteTau;
-        s.master = t.master;
-        return s;
-    }
+    explicit Impl(SpatialTuning t) : tuning(t), spatial(kSampleRate, t) {}
 
     static constexpr float kSampleRate = 48000.0f;
     static constexpr ma_uint32 kChannels = 2;
@@ -112,25 +92,20 @@ struct MiniaudioAudio::Impl {
     ma_device device{};
     bool deviceReady = false;
 
-    ma_decoder decoders[kMaxLayers]{};
-    int decoderCount = 0;   // 1 = 單檔 music.flac/wav（路線 B）；3 = 路線 A 三軌疊加
+    ma_decoder decoder{};
+    bool decoderReady = false;
 
     // 控制端 → 音訊執行緒
     std::atomic<float> density{0.5f};
     std::atomic<bool> muted{false};
 
-    // 調整平滑常數、總音量與空間處理參數用：以鎖保護，音訊執行緒用 try_lock 取用
+    // 調整空間處理參數用：以鎖保護，音訊執行緒用 try_lock 取用
     std::mutex tuningMutex;
-    MixerTuning tuning;
-    SpatialTuning spatialTuning;
+    SpatialTuning tuning;
     bool tuningDirty = false;
-    bool spatialDirty = false;
 
     // 只由音訊執行緒存取
-    MixerTuning activeTuning;
     SpatialProcessor spatial;
-    float curDensity = 0.5f;
-    float muteGain = 0.0f;   // 從靜音淡入，啟動時不會突然爆一聲
 };
 
 static void dataCallback(ma_device* device, void* output, const void*, ma_uint32 frames) {
@@ -139,128 +114,58 @@ static void dataCallback(ma_device* device, void* output, const void*, ma_uint32
 
     {
         std::unique_lock<std::mutex> lock(impl->tuningMutex, std::try_to_lock);
-        if (lock.owns_lock()) {
-            if (impl->tuningDirty) {
-                impl->activeTuning = impl->tuning;
-                impl->tuningDirty = false;
-            }
-            if (impl->spatialDirty) {
-                impl->spatial.setTuning(impl->spatialTuning);
-                impl->spatialDirty = false;
-            }
+        if (lock.owns_lock() && impl->tuningDirty) {
+            impl->spatial.setTuning(impl->tuning);
+            impl->tuningDirty = false;
         }
     }
 
-    if (impl->decoderCount <= 0) {
+    if (!impl->decoderReady) {
         std::memset(out, 0, static_cast<std::size_t>(frames) * MiniaudioAudio::Impl::kChannels * sizeof(float));
         return;
     }
 
-    const float targetDensity = impl->density.load(std::memory_order_relaxed);
-    const bool muted = impl->muted.load(std::memory_order_relaxed);
+    AudioState st;
+    st.density = impl->density.load(std::memory_order_relaxed);
+    st.muted = impl->muted.load(std::memory_order_relaxed);
+    impl->spatial.setTarget(st);
 
-    float layerBuf[kMaxLayers][kChunkFrames * MiniaudioAudio::Impl::kChannels];
+    float chunkBuf[kChunkFrames * MiniaudioAudio::Impl::kChannels];
     ma_uint32 done = 0;
-
-    if (impl->decoderCount == 1) {
-        // 路線 B：單檔即時空間處理（低通／音量／中側寬度／立體聲殘響）
-        AudioState st;
-        st.density = targetDensity;
-        st.muted = muted;
-        impl->spatial.setTarget(st);
-
-        while (done < frames) {
-            const ma_uint32 n = (frames - done) < kChunkFrames ? (frames - done) : kChunkFrames;
-            readLooping(&impl->decoders[0], layerBuf[0], n, MiniaudioAudio::Impl::kChannels);
-            float* dst = out + done * MiniaudioAudio::Impl::kChannels;
-            impl->spatial.process(layerBuf[0], dst, static_cast<int>(n));
-            done += n;
-        }
-        return;
-    }
-
-    // 路線 A：三軌疊加（過渡期對照用）
-    const float aDen = coefFor(impl->activeTuning.densityTau, MiniaudioAudio::Impl::kSampleRate);
-    const float aMute = coefFor(impl->activeTuning.muteTau, MiniaudioAudio::Impl::kSampleRate);
-    const float master = clampf(impl->activeTuning.master, 0.0f, 1.0f);
-
     while (done < frames) {
         const ma_uint32 n = (frames - done) < kChunkFrames ? (frames - done) : kChunkFrames;
-        for (int k = 0; k < impl->decoderCount; ++k)
-            readLooping(&impl->decoders[k], layerBuf[k], n, MiniaudioAudio::Impl::kChannels);
-
+        readLooping(&impl->decoder, chunkBuf, n, MiniaudioAudio::Impl::kChannels);
         float* dst = out + done * MiniaudioAudio::Impl::kChannels;
-        for (ma_uint32 i = 0; i < n; ++i) {
-            impl->curDensity += (targetDensity - impl->curDensity) * aDen;
-            impl->muteGain += ((muted ? 0.0f : 1.0f) - impl->muteGain) * aMute;
-            const float g = master * impl->muteGain;
-
-            const float d = impl->curDensity;
-            const float gMid = clampf(d * 2.0f, 0.0f, 1.0f);
-            const float gHigh = clampf((d - 0.5f) * 2.0f, 0.0f, 1.0f);
-            const float l = layerBuf[0][2 * i] + layerBuf[1][2 * i] * gMid + layerBuf[2][2 * i] * gHigh;
-            const float r = layerBuf[0][2 * i + 1] + layerBuf[1][2 * i + 1] * gMid + layerBuf[2][2 * i + 1] * gHigh;
-            dst[2 * i] = clampf(l * g, -1.0f, 1.0f);
-            dst[2 * i + 1] = clampf(r * g, -1.0f, 1.0f);
-        }
+        impl->spatial.process(chunkBuf, dst, static_cast<int>(n));
         done += n;
     }
 }
 
-MiniaudioAudio::MiniaudioAudio(MixerTuning tuning) : impl_(new Impl(tuning)) {}
+MiniaudioAudio::MiniaudioAudio(SpatialTuning tuning) : impl_(new Impl(tuning)) {}
 
 MiniaudioAudio::~MiniaudioAudio() {
     if (impl_ && impl_->deviceReady) ma_device_uninit(&impl_->device);   // 先停掉音訊執行緒，再釋放 decoder
-    if (impl_) {
-        for (int k = 0; k < impl_->decoderCount; ++k) ma_decoder_uninit(&impl_->decoders[k]);
-    }
+    if (impl_ && impl_->decoderReady) ma_decoder_uninit(&impl_->decoder);
 }
 
-bool MiniaudioAudio::start(const char** errorMessage, bool* missingMusic, bool preferStems) {
+bool MiniaudioAudio::start(const char** errorMessage, bool* missingMusic) {
     if (missingMusic) *missingMusic = false;
 
     ma_decoder_config decCfg = ma_decoder_config_init(
         ma_format_f32, Impl::kChannels, static_cast<ma_uint32>(Impl::kSampleRate));
-    const std::vector<std::filesystem::path> dirs = candidateAssetDirs();
-
-    auto trySingle = [&]() {
-        for (const auto& dir : dirs) {
-            for (const char* file : kSingleFiles) {
-                const std::string path = (dir / file).u8string();
-                if (ma_decoder_init_file(path.c_str(), &decCfg, &impl_->decoders[0]) == MA_SUCCESS) {
-                    impl_->decoderCount = 1;
-                    return;
-                }
+    for (const auto& dir : candidateAssetDirs()) {
+        for (const char* file : kMusicFiles) {
+            const std::string path = (dir / file).u8string();
+            if (ma_decoder_init_file(path.c_str(), &decCfg, &impl_->decoder) == MA_SUCCESS) {
+                impl_->decoderReady = true;
+                break;
             }
         }
-    };
-
-    auto tryStems = [&]() {
-        for (const auto& dir : dirs) {
-            int opened = 0;
-            for (int k = 0; k < kMaxLayers; ++k) {
-                const std::string path = (dir / kStemFiles[k]).u8string();
-                if (ma_decoder_init_file(path.c_str(), &decCfg, &impl_->decoders[k]) != MA_SUCCESS) break;
-                ++opened;
-            }
-            if (opened == kMaxLayers) {
-                impl_->decoderCount = kMaxLayers;
-                return;
-            }
-            for (int k = 0; k < opened; ++k) ma_decoder_uninit(&impl_->decoders[k]);
-        }
-    };
-
-    if (preferStems) {
-        tryStems();
-        if (impl_->decoderCount == 0) trySingle();
-    } else {
-        trySingle();
-        if (impl_->decoderCount == 0) tryStems();
+        if (impl_->decoderReady) break;
     }
 
-    // 找不到任何音樂檔（或解碼失敗）：不開啟播放裝置，讓上層退回 NullAudio
-    if (impl_->decoderCount == 0) {
+    // 找不到音樂檔（或解碼失敗）：不開啟播放裝置，讓上層退回 NullAudio
+    if (!impl_->decoderReady) {
         if (missingMusic) *missingMusic = true;
         if (errorMessage) *errorMessage = "music file not found (audio/assets/music.flac)";
         return false;
@@ -276,8 +181,8 @@ bool MiniaudioAudio::start(const char** errorMessage, bool* missingMusic, bool p
     const ma_result r = ma_device_init(nullptr, &cfg, &impl_->device);
     if (r != MA_SUCCESS) {
         if (errorMessage) *errorMessage = ma_result_description(r);
-        for (int k = 0; k < impl_->decoderCount; ++k) ma_decoder_uninit(&impl_->decoders[k]);
-        impl_->decoderCount = 0;
+        ma_decoder_uninit(&impl_->decoder);
+        impl_->decoderReady = false;
         return false;
     }
     impl_->deviceReady = true;
@@ -286,8 +191,8 @@ bool MiniaudioAudio::start(const char** errorMessage, bool* missingMusic, bool p
         if (errorMessage) *errorMessage = ma_result_description(s);
         ma_device_uninit(&impl_->device);
         impl_->deviceReady = false;
-        for (int k = 0; k < impl_->decoderCount; ++k) ma_decoder_uninit(&impl_->decoders[k]);
-        impl_->decoderCount = 0;
+        ma_decoder_uninit(&impl_->decoder);
+        impl_->decoderReady = false;
         return false;
     }
     return true;
@@ -299,22 +204,8 @@ void MiniaudioAudio::update(float, const AudioState& state) {
     impl_->muted.store(state.muted, std::memory_order_relaxed);
 }
 
-void MiniaudioAudio::setTuning(const MixerTuning& tuning) {
+void MiniaudioAudio::setTuning(const SpatialTuning& tuning) {
     std::lock_guard<std::mutex> lock(impl_->tuningMutex);
     impl_->tuning = tuning;
     impl_->tuningDirty = true;
-    impl_->spatialTuning.densityTau = tuning.densityTau;
-    impl_->spatialTuning.muteTau = tuning.muteTau;
-    impl_->spatialTuning.master = tuning.master;
-    impl_->spatialDirty = true;
-}
-
-void MiniaudioAudio::setSpatialTuning(const SpatialTuning& tuning) {
-    std::lock_guard<std::mutex> lock(impl_->tuningMutex);
-    impl_->spatialTuning = tuning;
-    impl_->spatialDirty = true;
-}
-
-int MiniaudioAudio::activeLayers() const {
-    return impl_ ? impl_->decoderCount : 0;
 }

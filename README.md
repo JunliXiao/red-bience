@@ -19,8 +19,7 @@
 沒有附音樂；把你喜歡的歌轉成 FLAC，放到 `audio/assets/music.flac`（也接受 `music.wav`，或放在執行檔旁邊的 `assets/`，規格見 [audio/assets/README.md](audio/assets/README.md)）。找不到音樂或沒有音效裝置時畫面照常執行、沒有聲音；設環境變數 `MATRIX_AUDIO=off` 可強制關閉。
 
 調校環境音（不用跑整支動畫）：
-- `audio\scripts\build_lab.bat` 或 `bash audio/scripts/build_lab.sh`，產生 `audio/build/audio_lab`；執行中輸入指令即時調整（`scene 1`、`d 0.8`、`w -1`、`mute`、`q` 等，列表見 `audio/tests/audio_lab.cpp` 開頭）。
-- `audio/build/render_wav` 可離線渲染成 WAV 試聽。
+- `audio\scripts\build_lab.bat` 或 `bash audio/scripts/build_lab.sh`，產生 `audio/build/audio_lab`；執行中輸入指令即時調整（`d 0`、`d 0.5`、`d 1`、`cutoff 600`、`reverb 0.6`、`mute`、`q` 等，列表見 `audio/tests/audio_lab.cpp` 開頭）。
 
 ## 按鍵
 | 範圍 | 按鍵 | 作用 |
@@ -50,7 +49,7 @@
       tests/
         unit/             單元測試（只依賴標準函式庫）
         golden/           回歸測試：用假的 Win32 環境跑完整程式，逐位元組比對輸出
-    audio/                音效模組（include/ 介面、src/ 實作、tests/）
+    audio/                音效模組（include/ 介面、src/ 實作、assets/ 使用者自備音樂、tests/）
     build/                編譯輸出（根目錄的建置腳本）；測試的編譯輸出在 visual/build/
 
 新增場景：在 `visual/src/scenes/` 加 `xxx_scene.cpp`，在 `factories.h` 與 `scenes.cpp` 各加一行。
