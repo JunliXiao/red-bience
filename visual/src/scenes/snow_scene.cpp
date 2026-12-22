@@ -29,7 +29,7 @@ constexpr float SNOW_SWAY_AMPLITUDE[] = {0.5f, 1.0f, 1.8f};  // 各層搖擺幅�
 constexpr float SNOW_SWAY_FREQ_MIN = 0.8f;                    // 搖擺角速度範圍（rad/s；2π / 這個值 = 週期秒數）
 constexpr float SNOW_SWAY_FREQ_MAX = 2.0f;
 
-// X 鍵：密度，每格畫面面積平均有幾片雪，由稀疏到密集（檔位數 = 陣列長度）
+// Z / X 鍵（密度，三個場景共用）：每格畫面面積平均有幾片雪，由稀疏到密集（檔位數 = 陣列長度）
 constexpr float SNOW_DENSITY_LEVELS[] = {0.012f, 0.03f, 0.07f};
 
 // 雪花的橫向速度 = 側風風速 × SNOW_WIND_FOLLOW（1 = 完全跟著風走）；垂直速度不受風影響。

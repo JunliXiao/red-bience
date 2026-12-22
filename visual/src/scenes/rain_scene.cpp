@@ -25,7 +25,7 @@ constexpr int   RAIN_STREAK_LEN[]  = {2, 3, 5};              // 雨絲長度（�
 constexpr int   RAIN_LAYER_SHARE_PERCENT[] = {45, 35, 20};   // 各層佔雨滴總數的百分比（加起來 100）
 constexpr float RAIN_SPEED_JITTER = 0.1f;                     // 每滴速度的隨機偏差（±10%）
 
-// X 鍵：密度，每格畫面面積平均有幾滴雨，由稀疏到密集（檔位數 = 陣列長度）
+// Z / X 鍵（密度，三個場景共用）：每格畫面面積平均有幾滴雨，由稀疏到密集（檔位數 = 陣列長度）
 constexpr float RAIN_DENSITY_LEVELS[] = {0.015f, 0.04f, 0.09f};
 
 // 雨滴的橫向速度 = 側風風速 × RAIN_WIND_FOLLOW（1 = 完全跟著風走）；垂直速度不受風影響。
