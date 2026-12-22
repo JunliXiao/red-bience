@@ -14,8 +14,9 @@ public:
     MiniaudioAudio(const MiniaudioAudio&) = delete;
     MiniaudioAudio& operator=(const MiniaudioAudio&) = delete;
 
-    // 初始化並啟動播放裝置；失敗（沒有裝置、被占用等）回傳 false，errorMessage 放原因
-    bool start(const char** errorMessage = nullptr);
+    // 初始化並啟動播放裝置；失敗（找不到音樂、沒有裝置、被占用等）回傳 false，errorMessage 放原因。
+    // missingMusic != nullptr 時，若失敗原因是找不到音樂檔（或解碼失敗）會設為 true。
+    bool start(const char** errorMessage = nullptr, bool* missingMusic = nullptr);
 
     void update(float dt, const AudioState& state) override;
 

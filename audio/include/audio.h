@@ -19,12 +19,19 @@ public:
     virtual ~IAudio() = default;
     // 每幀呼叫一次：dt 為這一幀經過的秒數
     virtual void update(float dt, const AudioState& state) = 0;
+    // 程式結束、終端機還原後要印給使用者的單行提示（例如找不到音樂檔）；沒有則回傳 nullptr
+    virtual const char* exitHint() const { return nullptr; }
 };
 
 // 空音訊：什麼都不做。找不到音效裝置或音檔、或單純不想要聲音時用；畫面模組不需要知道差別。
 class NullAudio final : public IAudio {
 public:
+    explicit NullAudio(const char* hint = nullptr) : hint_(hint) {}
     void update(float, const AudioState&) override {}
+    const char* exitHint() const override { return hint_; }
+
+private:
+    const char* hint_ = nullptr;
 };
 
 // 建立目前可用的音訊實作；裝置開不起來或停用音效時退回 NullAudio，不可回傳 nullptr。

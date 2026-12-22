@@ -17,7 +17,9 @@
 
 ---
 
-## 0. 處理已經進入公開歷史的音檔
+## 0. 處理已經進入公開歷史的音檔（已完成）
+
+- **結論（2026-12-23）**：採方案 A，在全新 clone 以 `git filter-repo --path audio/assets/red_bean --invert-paths` 洗淨歷史並更新 `.gitignore`（排除 `audio/assets/*`，保留 `README.md`），建立公開新 repo `JunliXiao/red-bience`（含簡介與 topics）並只推送 `main`。全新 clone 驗證無任何 `audio/assets` 紀錄與 `.flac` 物件，`.git` 由 29M 降為 932K。舊 repo `JunliXiao/matrix` 待確認後改私人或刪除。
 
 **事實**
 
@@ -56,13 +58,13 @@
 
 **目標**：repo 沒有任何音樂；使用者把一首 FLAC 放進指定位置就有聲音，沒放就無聲。
 
-- [ ] 固定檔名 `audio/assets/music.flac`（也接受 `music.wav`）。
-- [ ] 尋找順序：執行檔旁邊的 `assets/` → 目前工作目錄下的 `audio/assets/`、`assets/`。**不再只依賴從哪個資料夾執行。**
-- [ ] 找不到檔案或解碼失敗：`makeAudio()` 回傳 `NullAudio`（現在是裝置照開、輸出靜音，使用者不知道原因）。
-- [ ] 程式結束、終端機還原之後，印一行：「沒有找到音樂，聲音已關閉。把 FLAC 放到 audio/assets/music.flac」。（執行中不顯示，因為畫面整個被動畫佔滿。）
-- [ ] `audio/assets/README.md`：規格（格式、取樣率、循環、為什麼不建議 MP3）、放哪裡、為什麼 repo 不附音樂。
-- [ ] 根目錄 `README.md` 的「音效」一節：開頭就寫「沒有附音樂；把你喜歡的歌轉成 FLAC，放到 `audio/assets/music.flac`」。
-- [ ] 這一步暫時沿用三軌疊加的程式；它改成讀 `music.flac` 之前，本機要自行放三軌或先沒有聲音（見第 2 項的合併工具）。
+- [x] 固定檔名 `audio/assets/music.flac`（也接受 `music.wav`）。
+- [x] 尋找順序：執行檔旁邊的 `assets/` → 目前工作目錄下的 `audio/assets/`、`assets/`。**不再只依賴從哪個資料夾執行。**
+- [x] 找不到檔案或解碼失敗：`makeAudio()` 回傳 `NullAudio`（現在是裝置照開、輸出靜音，使用者不知道原因）。
+- [x] 程式結束、終端機還原之後，印一行：「沒有找到音樂，聲音已關閉。把 FLAC 放到 audio/assets/music.flac」。（執行中不顯示，因為畫面整個被動畫佔滿。）
+- [x] `audio/assets/README.md`：規格（格式、取樣率、循環、為什麼不建議 MP3）、放哪裡、為什麼 repo 不附音樂。
+- [x] 根目錄 `README.md` 的「音效」一節：開頭就寫「沒有附音樂；把你喜歡的歌轉成 FLAC，放到 `audio/assets/music.flac`」。
+- [x] 這一步暫時沿用三軌疊加的程式；它改成讀 `music.flac` 之前，本機要自行放三軌或先沒有聲音（見第 2 項的合併工具）。
 
 **驗證**：沒放檔案時啟動，畫面正常、沒有聲音、結束後有提示；放了檔案之後有聲音；從別的資料夾執行 `build/matrix(.exe)` 也找得到。
 

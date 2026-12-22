@@ -28,6 +28,10 @@ int main() {
     NullAudio n;
     IAudio& i = n;
     i.update(0.1f, s);
+    CHECK(i.exitHint() == nullptr);
+
+    NullAudio hinted("missing music");
+    CHECK(hinted.exitHint() != nullptr);
 
     if (failures == 0) std::printf("null_audio_test: all passed\n");
     return failures == 0 ? 0 : 1;

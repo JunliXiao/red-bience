@@ -3,18 +3,28 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <mutex>
 #include <string>
+#include <vector>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#elif defined(__linux__)
+#include <unistd.h>
+#endif
 
 #include "miniaudio.h"
 
 namespace {
 
-// 共用疊加式測試分軌（0 = base 底層、1 = mid 中層、2 = high 高層）
-constexpr int kLayers = 3;
-constexpr const char* kLayerFiles[kLayers] = {"base.flac", "mid.flac", "high.flac"};
-// 從專案根目錄或 audio/ 目錄執行都找得到
-constexpr const char* kAssetDirs[] = {"audio/assets/red_bean/", "assets/red_bean/"};
+constexpr int kMaxLayers = 3;
+constexpr const char* kSingleFiles[] = {"music.flac", "music.wav"};
+// 路線 A 三軌疊加（過渡期間保留作對照，路線 B 驗收通過後於步驟 3 移除）
+constexpr const char* kStemFiles[kMaxLayers] = {"red_bean/base.flac", "red_bean/mid.flac", "red_bean/high.flac"};
 
 constexpr ma_uint32 kChunkFrames = 512;
 
@@ -23,6 +33,41 @@ float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : 
 float coefFor(float tau, float sampleRate) {
     if (!(tau > 1e-4f)) return 1.0f;
     return 1.0f - std::exp(-1.0f / (tau * sampleRate));
+}
+
+// 取得目前執行檔所在的資料夾；取不到時回傳空路徑
+std::filesystem::path executableDir() {
+    std::error_code ec;
+#ifdef _WIN32
+    std::wstring buf(32768, L'\0');
+    const DWORD len = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+    if (len == 0 || len >= buf.size()) return {};
+    buf.resize(len);
+    return std::filesystem::path(buf).parent_path();
+#elif defined(__APPLE__)
+    uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    if (size == 0) return {};
+    std::string buf(size, '\0');
+    if (_NSGetExecutablePath(buf.data(), &size) != 0) return {};
+    const std::filesystem::path p = std::filesystem::weakly_canonical(std::filesystem::path(buf.c_str()), ec);
+    return (ec ? std::filesystem::path(buf.c_str()) : p).parent_path();
+#elif defined(__linux__)
+    const std::filesystem::path p = std::filesystem::read_symlink("/proc/self/exe", ec);
+    return ec ? std::filesystem::path{} : p.parent_path();
+#else
+    return {};
+#endif
+}
+
+// 尋找順序：執行檔旁邊的 assets/ → 目前工作目錄下的 audio/assets/ → assets/
+std::vector<std::filesystem::path> candidateAssetDirs() {
+    std::vector<std::filesystem::path> dirs;
+    const std::filesystem::path exe = executableDir();
+    if (!exe.empty()) dirs.push_back(exe / "assets");
+    dirs.emplace_back("audio/assets");
+    dirs.emplace_back("assets");
+    return dirs;
 }
 
 // 從單一 decoder 讀取 frames 個立體聲畫格；到結尾自動回到開頭循環播放
@@ -56,8 +101,8 @@ struct MiniaudioAudio::Impl {
     ma_device device{};
     bool deviceReady = false;
 
-    ma_decoder decoders[kLayers]{};
-    bool stemsReady = false;
+    ma_decoder decoders[kMaxLayers]{};
+    int decoderCount = 0;   // 1 = 單檔 music.flac/wav；3 = 路線 A 三軌疊加
 
     // 控制端 → 音訊執行緒
     std::atomic<float> density{0.5f};
@@ -86,7 +131,7 @@ static void dataCallback(ma_device* device, void* output, const void*, ma_uint32
         }
     }
 
-    if (!impl->stemsReady) {
+    if (impl->decoderCount <= 0) {
         std::memset(out, 0, static_cast<std::size_t>(frames) * MiniaudioAudio::Impl::kChannels * sizeof(float));
         return;
     }
@@ -97,26 +142,29 @@ static void dataCallback(ma_device* device, void* output, const void*, ma_uint32
     const float aMute = coefFor(impl->activeTuning.muteTau, MiniaudioAudio::Impl::kSampleRate);
     const float master = clampf(impl->activeTuning.master, 0.0f, 1.0f);
 
-    float layerBuf[kLayers][kChunkFrames * MiniaudioAudio::Impl::kChannels];
+    float layerBuf[kMaxLayers][kChunkFrames * MiniaudioAudio::Impl::kChannels];
     ma_uint32 done = 0;
     while (done < frames) {
         const ma_uint32 n = (frames - done) < kChunkFrames ? (frames - done) : kChunkFrames;
-        for (int k = 0; k < kLayers; ++k)
+        for (int k = 0; k < impl->decoderCount; ++k)
             readLooping(&impl->decoders[k], layerBuf[k], n, MiniaudioAudio::Impl::kChannels);
 
         float* dst = out + done * MiniaudioAudio::Impl::kChannels;
         for (ma_uint32 i = 0; i < n; ++i) {
             impl->curDensity += (targetDensity - impl->curDensity) * aDen;
             impl->muteGain += ((muted ? 0.0f : 1.0f) - impl->muteGain) * aMute;
-
-            // 疊加式混音：base 常駐；density 0→0.5 淡入 mid；0.5→1 淡入 high
-            const float d = impl->curDensity;
-            const float gMid = clampf(d * 2.0f, 0.0f, 1.0f);
-            const float gHigh = clampf((d - 0.5f) * 2.0f, 0.0f, 1.0f);
             const float g = master * impl->muteGain;
 
-            const float l = layerBuf[0][2 * i] + layerBuf[1][2 * i] * gMid + layerBuf[2][2 * i] * gHigh;
-            const float r = layerBuf[0][2 * i + 1] + layerBuf[1][2 * i + 1] * gMid + layerBuf[2][2 * i + 1] * gHigh;
+            float l = layerBuf[0][2 * i];
+            float r = layerBuf[0][2 * i + 1];
+            if (impl->decoderCount == 3) {
+                // 疊加式混音：base 常駐；density 0→0.5 淡入 mid；0.5→1 淡入 high
+                const float d = impl->curDensity;
+                const float gMid = clampf(d * 2.0f, 0.0f, 1.0f);
+                const float gHigh = clampf((d - 0.5f) * 2.0f, 0.0f, 1.0f);
+                l += layerBuf[1][2 * i] * gMid + layerBuf[2][2 * i] * gHigh;
+                r += layerBuf[1][2 * i + 1] * gMid + layerBuf[2][2 * i + 1] * gHigh;
+            }
             dst[2 * i] = clampf(l * g, -1.0f, 1.0f);
             dst[2 * i + 1] = clampf(r * g, -1.0f, 1.0f);
         }
@@ -128,26 +176,52 @@ MiniaudioAudio::MiniaudioAudio(MixerTuning tuning) : impl_(new Impl(tuning)) {}
 
 MiniaudioAudio::~MiniaudioAudio() {
     if (impl_ && impl_->deviceReady) ma_device_uninit(&impl_->device);   // 先停掉音訊執行緒，再釋放 decoder
-    if (impl_ && impl_->stemsReady) {
-        for (int k = 0; k < kLayers; ++k) ma_decoder_uninit(&impl_->decoders[k]);
+    if (impl_) {
+        for (int k = 0; k < impl_->decoderCount; ++k) ma_decoder_uninit(&impl_->decoders[k]);
     }
 }
 
-bool MiniaudioAudio::start(const char** errorMessage) {
+bool MiniaudioAudio::start(const char** errorMessage, bool* missingMusic) {
+    if (missingMusic) *missingMusic = false;
+
     ma_decoder_config decCfg = ma_decoder_config_init(
         ma_format_f32, Impl::kChannels, static_cast<ma_uint32>(Impl::kSampleRate));
-    for (const char* dir : kAssetDirs) {
-        int opened = 0;
-        for (int k = 0; k < kLayers; ++k) {
-            const std::string path = std::string(dir) + kLayerFiles[k];
-            if (ma_decoder_init_file(path.c_str(), &decCfg, &impl_->decoders[k]) != MA_SUCCESS) break;
-            ++opened;
+    const std::vector<std::filesystem::path> dirs = candidateAssetDirs();
+
+    // 1. 優先尋找單一音樂檔：music.flac / music.wav
+    for (const auto& dir : dirs) {
+        for (const char* file : kSingleFiles) {
+            const std::string path = (dir / file).u8string();
+            if (ma_decoder_init_file(path.c_str(), &decCfg, &impl_->decoders[0]) == MA_SUCCESS) {
+                impl_->decoderCount = 1;
+                break;
+            }
         }
-        if (opened == kLayers) {
-            impl_->stemsReady = true;
-            break;
+        if (impl_->decoderCount > 0) break;
+    }
+
+    // 2. 過渡期對照：若沒有單檔，嘗試路線 A 的三軌疊加
+    if (impl_->decoderCount == 0) {
+        for (const auto& dir : dirs) {
+            int opened = 0;
+            for (int k = 0; k < kMaxLayers; ++k) {
+                const std::string path = (dir / kStemFiles[k]).u8string();
+                if (ma_decoder_init_file(path.c_str(), &decCfg, &impl_->decoders[k]) != MA_SUCCESS) break;
+                ++opened;
+            }
+            if (opened == kMaxLayers) {
+                impl_->decoderCount = kMaxLayers;
+                break;
+            }
+            for (int k = 0; k < opened; ++k) ma_decoder_uninit(&impl_->decoders[k]);
         }
-        for (int k = 0; k < opened; ++k) ma_decoder_uninit(&impl_->decoders[k]);
+    }
+
+    // 找不到任何音樂檔（或解碼失敗）：不開啟播放裝置，讓上層退回 NullAudio
+    if (impl_->decoderCount == 0) {
+        if (missingMusic) *missingMusic = true;
+        if (errorMessage) *errorMessage = "music file not found (audio/assets/music.flac)";
+        return false;
     }
 
     ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
@@ -160,10 +234,8 @@ bool MiniaudioAudio::start(const char** errorMessage) {
     const ma_result r = ma_device_init(nullptr, &cfg, &impl_->device);
     if (r != MA_SUCCESS) {
         if (errorMessage) *errorMessage = ma_result_description(r);
-        if (impl_->stemsReady) {
-            for (int k = 0; k < kLayers; ++k) ma_decoder_uninit(&impl_->decoders[k]);
-            impl_->stemsReady = false;
-        }
+        for (int k = 0; k < impl_->decoderCount; ++k) ma_decoder_uninit(&impl_->decoders[k]);
+        impl_->decoderCount = 0;
         return false;
     }
     impl_->deviceReady = true;
@@ -172,10 +244,8 @@ bool MiniaudioAudio::start(const char** errorMessage) {
         if (errorMessage) *errorMessage = ma_result_description(s);
         ma_device_uninit(&impl_->device);
         impl_->deviceReady = false;
-        if (impl_->stemsReady) {
-            for (int k = 0; k < kLayers; ++k) ma_decoder_uninit(&impl_->decoders[k]);
-            impl_->stemsReady = false;
-        }
+        for (int k = 0; k < impl_->decoderCount; ++k) ma_decoder_uninit(&impl_->decoders[k]);
+        impl_->decoderCount = 0;
         return false;
     }
     return true;
