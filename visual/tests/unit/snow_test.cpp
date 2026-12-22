@@ -66,15 +66,19 @@ int main() {
     for (int l = 0; l < 3; ++l) for (auto& fl : u.layers_[l]) assert(fl.y < 24.0f && fl.y > -1.0001f && fl.x >= 0 && fl.x < 200);
     puts("respawn/bounds after 200 s: OK");
 
-    // 6. 密度循環與縮放
+    // 6. 密度：X 升高、Z 減低，到頭停住（不循環）
     SnowScene v(wind); v.resize(80, 24);
+    auto settled = [&](int key) {   // 按鍵、等過渡結束、回傳雪花數
+        v.onKey(key);
+        for (int i = 0; i < 600; ++i) v.update(1.0f / 15);
+        return v.layers_[0].size() + v.layers_[1].size() + v.layers_[2].size();
+    };
     size_t base = v.layers_[0].size() + v.layers_[1].size() + v.layers_[2].size();
-    v.onKey('X'); for (int i = 0; i < 600; ++i) v.update(1.0f / 15); size_t heavy = v.layers_[0].size() + v.layers_[1].size() + v.layers_[2].size();
-    v.onKey('X'); for (int i = 0; i < 600; ++i) v.update(1.0f / 15); size_t sparse = v.layers_[0].size() + v.layers_[1].size() + v.layers_[2].size();
-    v.onKey('X'); for (int i = 0; i < 600; ++i) v.update(1.0f / 15); size_t back = v.layers_[0].size() + v.layers_[1].size() + v.layers_[2].size();
-    printf("density cycle (flakes): normal=%zu heavy=%zu sparse=%zu normal=%zu\n", base, heavy, sparse, back);
-    assert(heavy > base && sparse < base && back == base);
+    size_t heavy = settled('X'), heavyAgain = settled('X');   // 已經最密：再按不變
+    size_t back = settled('Z'), sparse = settled('Z'), sparseAgain = settled('Z');   // 已經最疏：再按不變
+    printf("density (flakes): normal=%zu heavy=%zu/%zu normal=%zu sparse=%zu/%zu\n", base, heavy, heavyAgain, back, sparse, sparseAgain);
+    assert(heavy > base && heavyAgain == heavy && back == base && sparse < base && sparseAgain == sparse);
     // 不認得的鍵與方向鍵：不要求整幀重畫
-    assert(!v.onKey(' ') && !v.onKey('Z') && !v.onKey(K_LEFT) && !v.onKey(K_UP));
+    assert(!v.onKey(' ') && !v.onKey('C') && !v.onKey(K_LEFT) && !v.onKey(K_UP));
     puts("SnowScene: all asserts passed");
 }

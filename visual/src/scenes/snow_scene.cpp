@@ -143,8 +143,8 @@ public:
 
     bool onKey(int key) override {
         if (wind_.handleKey(key)) return false;            // ← →：風向（風的狀態與 Rain 共用）
-        if (key == 'X') {                                  // X：密度循環
-            densityLevel_ = (densityLevel_ + 1) % DENSITY_LEVEL_COUNT;   // 只改目標；實際數量在 update() 裡漸進地趕上
+        if (const int d = densityKeyDelta(key)) {          // Z / X：密度減低 / 升高（到頭停住）
+            densityLevel_ = stepLevel(densityLevel_, d, DENSITY_LEVEL_COUNT);   // 只改目標；實際數量在 update() 裡漸進地趕上
         }
         return false;                                      // 配色固定，不需要整幀重畫
     }

@@ -42,10 +42,10 @@ int main() {
     assert(aliveCount(rain) == target && totalCount(rain) == target && maxJump < (target - a0) / 4);
     for (auto& v : rain.layers_) for (auto& p : v) assert(p.fade == 1.0f && !p.dying);
 
-    // ---- 3. Snow：密集 → 稀疏（連續按 X 兩次，走過 普通→密集→稀疏）----
+    // ---- 3. Snow：增加到一半時改變主意，往下按兩次（密集 → 普通 → 稀疏）----
     size_t s0 = aliveCount(snow); snow.onKey('X');
-    for (int f = 0; f < 15; ++f) snow.update(1.0f / 15);                 // 增加到一半時又按一次
-    size_t mid = aliveCount(snow); snow.onKey('X');
+    for (int f = 0; f < 15; ++f) snow.update(1.0f / 15);                 // 增加到一半時又按
+    size_t mid = aliveCount(snow); snow.onKey('Z'); snow.onKey('Z');
     size_t sTarget = 0; for (int l = 0; l < 3; ++l) sTarget += snow.targetCount(l);
     for (int f = 0; f < 300; ++f) snow.update(1.0f / 15);
     printf("snow: start %zu, after 1 s %zu, then retargeted to %zu -> settled alive=%zu total=%zu\n", s0, mid, sTarget, aliveCount(snow), totalCount(snow));
@@ -53,7 +53,7 @@ int main() {
     for (auto& v : snow.layers_) for (auto& p : v) assert(p.fade == 1.0f && !p.dying);
 
     // ---- 4. 淡出的雪花一直往下落到底就直接結束，不會在頂端重生 ----
-    SnowScene s2(wind); s2.resize(60, 20); s2.onKey('X'); s2.onKey('X');   // 普通 → 密集 → 稀疏
+    SnowScene s2(wind); s2.resize(60, 20); s2.onKey('Z');   // 普通 → 稀疏
     for (int f = 0; f < 600; ++f) { s2.update(1.0f / 15); for (auto& v : s2.layers_) for (auto& p : v) assert(!(p.dying && p.y < -1.1f)); }
     assert(aliveCount(s2) == totalCount(s2));
 
@@ -65,7 +65,7 @@ int main() {
     assert(prevV > v0 * 3 / 2 && maxV < (prevV - v0) / 3);
 
     // ---- 6. 視窗縮放：立即重新散佈（不經過過渡），狀態乾淨 ----
-    r3.onKey('X'); r3.update(1.0f / 15); r3.resize(50, 12);
+    r3.onKey('Z'); r3.update(1.0f / 15); r3.resize(50, 12);
     assert(aliveCount(r3) == totalCount(r3)); for (auto& v : r3.layers_) for (auto& p : v) assert(p.fade == 1.0f && !p.dying);
     r3.resize(0, 0); r3.update(0.1f); r3.onKey('X'); r3.update(0.1f);
     puts("rain/snow density transitions: all asserts passed");

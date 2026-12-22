@@ -30,10 +30,10 @@
 | 全域 | A / S | 上一個 / 下一個場景（循環） |
 | 全域 | Q、Esc | 離開 |
 | Matrix | Space | 換配色 |
-| Matrix | Z | 落下速度（循環） |
-| Matrix | X | 密度（循環） |
+| Matrix | C | 落下速度（循環） |
+| Matrix | Z / X | 密度：減低 / 升高（到頭停住） |
 | Rain / Snow | ← → | 風向：吹向左 / 無 / 吹向右（不循環；兩個場景共用） |
-| Rain / Snow | X | 密度（循環；數量與亮度漸進變化） |
+| Rain / Snow | Z / X | 密度：減低 / 升高（到頭停住；數量與亮度漸進變化） |
 
 ## 設計
 整體設計的規則、合約與決策理由見 [docs/DESIGN.md](docs/DESIGN.md)。

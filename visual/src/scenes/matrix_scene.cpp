@@ -116,17 +116,21 @@ public:
             themeIndex_ = (themeIndex_ + 1) % THEME_COUNT;
             rebuildPalette();
             return true; // 格子內容沒變、只有顏色碼變了，所以要整幀重畫
-        case 'Z': // 落下速度循環
+        case 'C': // 落下速度循環
             speedLevel_ = (speedLevel_ + 1) % SPEED_LEVEL_COUNT;
             return false;
-        case 'X': // 密度循環
-            densityLevel_ = (densityLevel_ + 1) % DENSITY_LEVEL_COUNT;
+        case 'Z': // 密度減低 / 升高（到頭停住）
+        case 'X': {
+            const int next = stepLevel(densityLevel_, densityKeyDelta(key), DENSITY_LEVEL_COUNT);
+            if (next == densityLevel_) return false;
+            densityLevel_ = next;
             // 還在畫面上方排隊的雨滴立刻依新密度重抽位置，已在畫面上的讓它自然落完
             for (auto& d : drops_) {
                 if (d.pos < 0.0f)
                     d.pos = -static_cast<float>(std::rand() % std::max(1, GAP_LEVELS[densityLevel_]));
             }
             return false;
+        }
         default:
             return false;
         }
@@ -197,8 +201,8 @@ private:
     std::vector<int> headRows_;        // 每欄雨滴頭部所在的整數列（每幀只算一次）
     std::vector<uint16_t> rainGlyph_;  // 每格目前停留的雨滴字元（0 = 沒有），字元會跟著格子留在原地
     int themeIndex_ = 0;               // 空白鍵切換
-    int speedLevel_ = DEFAULT_SPEED_LEVEL;     // Z 鍵切換
-    int densityLevel_ = DEFAULT_DENSITY_LEVEL; // X 鍵切換
+    int speedLevel_ = DEFAULT_SPEED_LEVEL;     // C 鍵切換
+    int densityLevel_ = DEFAULT_DENSITY_LEVEL; // Z / X 鍵調整
     const char* pal_[PAL_SIZE] = {};
 };
 
