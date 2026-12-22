@@ -2,11 +2,13 @@
 // 整體設計（分層、一幀的流程、按鍵歸屬）見 docs/DESIGN.md；下面主迴圈的步驟編號對應 §2。
 // 編譯：在專案根目錄執行 build.bat（Windows）或 bash build.sh（macOS）。
 
+#include <cctype>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "audio.h"
@@ -30,10 +32,94 @@ constexpr float MAX_DT = 0.1f;                      // 單幀時間上限（秒�
 constexpr unsigned SYSINFO_INTERVAL_MS = 1000;      // CPU / RAM 更新間隔
 
 // ============================================================
+//  啟動參數解析
+// ============================================================
+
+struct CliOptions {
+    size_t sceneIdx = 0;
+    int    densityLevel = DEFAULT_DENSITY_LEVEL;
+    bool   muted = false;
+    bool   hidePanel = false;
+    bool   showHelp = false;
+};
+
+static std::string toLowerAscii(const char* s) {
+    std::string out;
+    for (; *s; ++s) out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(*s))));
+    return out;
+}
+
+static bool parseScene(const char* arg, size_t& out) {
+    const std::string v = toLowerAscii(arg);
+    if (v == "0" || v == "matrix") { out = 0; return true; }
+    if (v == "1" || v == "rain")   { out = 1; return true; }
+    if (v == "2" || v == "snow")   { out = 2; return true; }
+    return false;
+}
+
+static bool parseDensity(const char* arg, int& out) {
+    const std::string v = toLowerAscii(arg);
+    if (v == "0" || v == "low" || v == "sparse")  { out = 0; return true; }
+    if (v == "1" || v == "mid" || v == "normal")  { out = 1; return true; }
+    if (v == "2" || v == "high" || v == "heavy")  { out = 2; return true; }
+    return false;
+}
+
+static void printUsage(FILE* stream, const char* prog) {
+    std::fprintf(stream,
+        "用法：%s [選項]\n"
+        "選項：\n"
+        "  --scene <matrix|rain|snow|0|1|2>   指定起始場景（預設：matrix）\n"
+        "  --density <low|mid|high|0|1|2>     指定起始密度（預設：mid）\n"
+        "  --mute                             啟動時靜音\n"
+        "  --no-panel                         啟動時隱藏中央資訊看板\n"
+        "  -h, --help                         顯示這份說明\n",
+        prog ? prog : "red-bience");
+}
+
+static bool parseArgs(int argc, char** argv, CliOptions& opts) {
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "-h" || a == "--help") {
+            opts.showHelp = true;
+            return true;
+        } else if (a == "--mute") {
+            opts.muted = true;
+        } else if (a == "--no-panel") {
+            opts.hidePanel = true;
+        } else if (a == "--scene") {
+            if (i + 1 >= argc || !parseScene(argv[++i], opts.sceneIdx)) {
+                std::fprintf(stderr, "無效的 --scene 參數（可用：matrix, rain, snow, 0, 1, 2）\n");
+                return false;
+            }
+        } else if (a == "--density") {
+            if (i + 1 >= argc || !parseDensity(argv[++i], opts.densityLevel)) {
+                std::fprintf(stderr, "無效的 --density 參數（可用：low, mid, high, 0, 1, 2）\n");
+                return false;
+            }
+        } else {
+            std::fprintf(stderr, "未知的選項：%s\n", a.c_str());
+            return false;
+        }
+    }
+    return true;
+}
+
+// ============================================================
 //  外殼：主迴圈
 // ============================================================
 
-int main() {
+int main(int argc, char** argv) {
+    CliOptions opts;
+    if (!parseArgs(argc, argv, opts)) {
+        printUsage(stderr, argc > 0 ? argv[0] : nullptr);
+        return 2;
+    }
+    if (opts.showHelp) {
+        printUsage(stdout, argc > 0 ? argv[0] : nullptr);
+        return 0;
+    }
+
     const char* audioHint = nullptr;
     {
         ConsoleSession console;
@@ -42,16 +128,18 @@ int main() {
 
         Wind wind; // 風：Rain、Snow 共用，由外殼持有
         Density density; // 密度：三個場景共用，由外殼持有（Z / X），切換場景時不會重置
-        bool muted = false; // 靜音（M 鍵）
+        density.level = opts.densityLevel;
+        bool muted = opts.muted; // 靜音（M 鍵）
 
         std::vector<std::unique_ptr<Scene>> scenes = makeAllScenes(wind, density);
-        size_t sceneIdx = 0;
+        size_t sceneIdx = opts.sceneIdx < scenes.size() ? opts.sceneIdx : 0;
 
         std::unique_ptr<IAudio> audio = makeAudio(); // 環境音；失敗時是空實作，不影響畫面
         audioHint = audio->exitHint();
 
         Renderer renderer;
         InfoPanel panel;
+        if (opts.hidePanel) panel.toggle();
         SystemSampler sampler(SYSINFO_INTERVAL_MS);
         FrameClock frameClock(TARGET_FPS, MAX_DT);
 

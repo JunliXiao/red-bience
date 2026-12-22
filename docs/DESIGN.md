@@ -144,14 +144,12 @@
 - **重構**：重構期間所有行為保持逐位元組不變；行為改變一律與搬家分開做。
 - **版控**：`info.rc`、`info.o` 不進版控。
 - **尚未決定／可能的方向**：雪花閃爍、地面與看板上緣積雪（高度場＋沙堆滑落，起風或關閉看板時吹散掉落）、偶發陣風與局部亂流場（2D Noise 風場）、雨滴落地與打在看板上緣的彈起水花、Matrix 密度的平滑過渡、場景變大後拆成資料夾（約 400 行時再做）、支援 Linux。
-- **進行中**：環境音的聽感調校與 macOS 實機驗證，見 [AMBIENCE_AUDIO_DEV_PLAN](AMBIENCE_AUDIO_DEV_PLAN.md)。
 
 ## 12. 音效介面
 
-音效模組 `audio/`（開發計畫見 [AMBIENCE_AUDIO_DEV_PLAN](AMBIENCE_AUDIO_DEV_PLAN.md)）已接進主迴圈：`MiniaudioAudio` 透過 miniaudio（`audio/third_party/miniaudio/`）循環解碼使用者自備的單一音樂檔（`music.flac` 或 `music.wav`），再由 `SpatialProcessor`（`audio/src/spatial_processor.*`，純 DSP）依密度連續處理「遠近與空間感」（低密度低通＋略收音量、中密度原音直通、高密度中側寬度＋立體聲殘響）。找不到音樂檔、音訊裝置開不起來、或環境變數 `RED_BIENCE_AUDIO=off` 時，退回 `NullAudio`（找不到音樂時在程式結束、終端機還原後印一行提示）。外殼備好給它的資料：
+音效模組 `audio/` 已接進主迴圈：透過 miniaudio 循環播放使用者自備的單一音樂檔（`music.flac` 或 `music.wav`），再由 `SpatialProcessor` 依密度連續調整遠近與空間感（低密度低通＋略收音量、中密度原音、高密度中側加寬＋殘響）。
 
-- 場景提供 `ambience()`：`density`、`speed`，都是 0 ~ 1 的相對位置（由檔位換算，`levelFraction`）。場景沒有那個維度時回傳 0.5（雨雪的落速固定）。密度用**目標檔位**，不是實際粒子數，平滑過渡交給音效端。
-- 外殼每幀（步驟 5 推進之後）用 `makeAudioParams()` 組出 `AudioParams`：場景索引、`density`、`speed`、風（`Wind::cur`，-1 ~ +1）、靜音。再轉成音效模組自己的 `AudioState`（`audio/include/audio.h`，兩邊各自定義，音效模組不認識 `visual/`），呼叫 `IAudio::update(dt, state)`。目前音效端只使用 `density` 與 `muted`，其餘欄位保留。
-- 場景與 `core/` 不引入任何音訊 API；`AudioParams` 只是資料。
-- `makeAudio()` 回傳目前可用的實作，**永遠不是 nullptr**：找不到音樂檔或 miniaudio 初始化失敗時退回 `NullAudio`，畫面照常跑。
-- 靜音（`M`）是淡出／淡入，不是瞬間切換。沒有畫面提示（改看板會動到回歸輸出），列為待辦。
+- 外殼每幀將場景狀態轉成 `AudioState`（`audio/include/audio.h`，音效模組不認識 `visual/`），呼叫 `IAudio::update(dt, state)`；目前只使用 `density` 與 `muted`，其餘欄位（`scene`、`speed`、`wind`）保留。
+- 場景與 `core/` 不引入任何音訊 API。
+- `makeAudio()` 永遠不回傳 `nullptr`：找不到音樂檔、裝置開不起來或設 `RED_BIENCE_AUDIO=off` 時退回 `NullAudio`（找不到音樂會在終端機還原後印一行提示）。
+- 靜音（`M`）採平滑淡出／淡入；目前沒有畫面提示。

@@ -15,6 +15,8 @@
     bash build.sh
     ./build/red-bience
 
+可帶啟動選項（`--help` 看完整列表）：`--scene <matrix|rain|snow>`、`--density <low|mid|high>`、`--mute`、`--no-panel`。
+
 ## 音效
 沒有附音樂；把你喜歡的歌轉成 FLAC，放到 `audio/assets/music.flac`（也接受 `music.wav`，或放在執行檔旁邊的 `assets/`，規格見 [audio/assets/README.md](audio/assets/README.md)）。找不到音樂或沒有音效裝置時畫面照常執行、沒有聲音；設環境變數 `RED_BIENCE_AUDIO=off` 可強制關閉。
 
