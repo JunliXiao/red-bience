@@ -14,8 +14,9 @@
 int main() {
     std::srand(5);
     Wind wind;
-    RainScene rain(wind); rain.resize(100, 40);
-    SnowScene snow(wind); snow.resize(100, 40);
+    Density density;
+    RainScene rain(wind, density); rain.resize(100, 40);
+    SnowScene snow(wind, density); snow.resize(100, 40);
     const float nearRain = RAIN_FALL_SPEED[2], nearSnow = SNOW_FALL_SPEED[2];
     printf("natural fall speed: rain %.2f m/s, snow %.2f m/s  (rows/s %.0f / %.0f, ROWS_PER_METER %.4f)\n", nearRain / ROWS_PER_METER, nearSnow / ROWS_PER_METER, nearRain, nearSnow, ROWS_PER_METER);
 

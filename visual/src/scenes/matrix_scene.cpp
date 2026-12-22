@@ -18,14 +18,13 @@ namespace {
 
 // ---- 可調參數 ----
 // 以下所有「檔位」陣列：檔位數 = 陣列長度，增減元素即可（預設檔位必須在範圍內，編譯時會檢查）。
-// Z 鍵：基礎落下速度（列／秒），由慢到快
+// C 鍵：基礎落下速度（列／秒），由慢到快
 constexpr float SPEED_LEVELS[] = {8.0f, 14.0f, 24.0f};
 constexpr int   DEFAULT_SPEED_LEVEL = 1;            // 預設用「中」
 
-// X 鍵：雨滴離開畫面後，到下一滴出現前最多空幾列，由稀疏到密集
+// Z / X 鍵（密度，三個場景共用）：雨滴離開畫面後，到下一滴出現前最多空幾列，由稀疏到密集
 // （數字越大越稀疏；0 表示一離開就立刻從頂端再下一滴）
 constexpr int   GAP_LEVELS[] = {120, 30, 0};
-constexpr int   DEFAULT_DENSITY_LEVEL = 1;          // 預設用「普通」
 
 // 每一欄的速度會乘上一個隨機倍率，讓雨滴不要整齊劃一
 constexpr float SPEED_FACTOR_MIN = 0.6f;
@@ -40,7 +39,7 @@ constexpr int   FLICKER_PER_MILLE = 30;
 
 class MatrixScene : public Scene {
 public:
-    MatrixScene() {
+    explicit MatrixScene(const Density& density) : density_(density), appliedDensity_(density.level) {
         // 半形片假名 U+FF71–FF9D（共 45 個）與英數字元集。
         // 每個元素在終端機都精準佔 1 格寬度，字元直接以碼點表示，不依賴原始碼檔案的編碼。
         for (uint16_t cp = 0xFF71; cp <= 0xFF9D; ++cp) chars_.push_back(cp);
@@ -49,6 +48,7 @@ public:
         for (const char* p = "@#$%&*"; *p; ++p) chars_.push_back(static_cast<uint16_t>(*p));
         rebuildPalette();
     }
+    MatrixScene(const MatrixScene&) = delete;
 
     void resize(int w, int h) override {
         width_ = w;
@@ -58,16 +58,18 @@ public:
         for (int x = 0; x < w; ++x)
             initDrop(drops_[x], h); // 開場散佈在畫面上方 0 ~ height 列之外
         rainGlyph_.assign(static_cast<size_t>(w) * h, 0);
+        appliedDensity_ = density_.level;
     }
 
     // 更新雨滴座標：依「實際經過的時間」前進，而不是每幀固定走一格
     void update(float dt) override {
+        syncDensity();
         const float baseStep = SPEED_LEVELS[speedLevel_] * dt;
         for (auto& d : drops_) {
             d.pos += baseStep * d.speedFactor;
             if (d.pos - d.tailLen > height_) {
                 // 整條尾巴都離開畫面了：依目前密度決定下一滴多久之後出現
-                initDrop(d, GAP_LEVELS[densityLevel_]);
+                initDrop(d, GAP_LEVELS[density_.level]);
             }
         }
     }
@@ -116,16 +118,8 @@ public:
             themeIndex_ = (themeIndex_ + 1) % THEME_COUNT;
             rebuildPalette();
             return true; // 格子內容沒變、只有顏色碼變了，所以要整幀重畫
-        case 'Z': // 落下速度循環
+        case 'C': // 落下速度循環
             speedLevel_ = (speedLevel_ + 1) % SPEED_LEVEL_COUNT;
-            return false;
-        case 'X': // 密度循環
-            densityLevel_ = (densityLevel_ + 1) % DENSITY_LEVEL_COUNT;
-            // 還在畫面上方排隊的雨滴立刻依新密度重抽位置，已在畫面上的讓它自然落完
-            for (auto& d : drops_) {
-                if (d.pos < 0.0f)
-                    d.pos = -static_cast<float>(std::rand() % std::max(1, GAP_LEVELS[densityLevel_]));
-            }
             return false;
         default:
             return false;
@@ -133,7 +127,7 @@ public:
     }
 
     SceneAmbience ambience() const override {
-        return {levelFraction(densityLevel_, DENSITY_LEVEL_COUNT), levelFraction(speedLevel_, SPEED_LEVEL_COUNT)};
+        return {levelFraction(density_.level, DENSITY_LEVEL_COUNT), levelFraction(speedLevel_, SPEED_LEVEL_COUNT)};
     }
 
     const char* const* palette() const override { return pal_; }
@@ -164,8 +158,7 @@ private:
     static constexpr int DENSITY_LEVEL_COUNT = countOf(GAP_LEVELS);
     static_assert(DEFAULT_SPEED_LEVEL >= 0 && DEFAULT_SPEED_LEVEL < SPEED_LEVEL_COUNT,
                   "DEFAULT_SPEED_LEVEL is out of range");
-    static_assert(DEFAULT_DENSITY_LEVEL >= 0 && DEFAULT_DENSITY_LEVEL < DENSITY_LEVEL_COUNT,
-                  "DEFAULT_DENSITY_LEVEL is out of range");
+    static_assert(DENSITY_LEVEL_COUNT == DENSITY_LEVELS, "GAP_LEVELS must have DENSITY_LEVELS entries (shared density)");
 
     // 每一欄一滴雨：位置用浮點數，才能依「經過時間」平滑前進
     struct Drop {
@@ -180,6 +173,16 @@ private:
         float r = static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
         d.speedFactor = SPEED_FACTOR_MIN + (SPEED_FACTOR_MAX - SPEED_FACTOR_MIN) * r;
         d.tailLen = TAIL_MIN + std::rand() % (TAIL_MAX - TAIL_MIN + 1);
+    }
+
+    // 共用的密度變了：還在畫面上方排隊的雨滴立刻依新密度重抽位置，已在畫面上的讓它自然落完
+    void syncDensity() {
+        if (density_.level == appliedDensity_) return;
+        appliedDensity_ = density_.level;
+        for (auto& d : drops_) {
+            if (d.pos < 0.0f)
+                d.pos = -static_cast<float>(std::rand() % std::max(1, GAP_LEVELS[density_.level]));
+        }
     }
 
     void rebuildPalette() {
@@ -197,11 +200,12 @@ private:
     std::vector<int> headRows_;        // 每欄雨滴頭部所在的整數列（每幀只算一次）
     std::vector<uint16_t> rainGlyph_;  // 每格目前停留的雨滴字元（0 = 沒有），字元會跟著格子留在原地
     int themeIndex_ = 0;               // 空白鍵切換
-    int speedLevel_ = DEFAULT_SPEED_LEVEL;     // Z 鍵切換
-    int densityLevel_ = DEFAULT_DENSITY_LEVEL; // X 鍵切換
+    int speedLevel_ = DEFAULT_SPEED_LEVEL;     // C 鍵切換
+    const Density& density_;                   // 外殼持有、三個場景共用
+    int appliedDensity_;                       // 已經套用到排隊中雨滴的檔位（變了就重抽，見 syncDensity）
     const char* pal_[PAL_SIZE] = {};
 };
 
 } // namespace
 
-std::unique_ptr<Scene> makeMatrixScene() { return std::make_unique<MatrixScene>(); }
+std::unique_ptr<Scene> makeMatrixScene(const Density& density) { return std::make_unique<MatrixScene>(density); }

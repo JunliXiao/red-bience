@@ -31,8 +31,9 @@ int main() {
 
     // 經過假音效：和 main.cpp 每幀做的事一樣
     Wind wind;
+    Density density;
     wind.cur = 0.6f;
-    auto rain = makeRainScene(wind);
+    auto rain = makeRainScene(wind, density);
     RecordingAudio rec;
     IAudio& audio = rec;
     audio.update(0.066f, toAudioState(makeAudioParams(1, *rain, wind, true)));
@@ -43,7 +44,7 @@ int main() {
     assert(std::fabs(rec.last.speed - rain->ambience().speed) < 1e-6f);
 
     // 取消靜音、換場景後，狀態要跟著變
-    auto matrix = makeMatrixScene();
+    auto matrix = makeMatrixScene(density);
     audio.update(0.1f, toAudioState(makeAudioParams(0, *matrix, wind, false)));
     assert(rec.calls == 2 && rec.last.scene == 0 && !rec.last.muted);
 

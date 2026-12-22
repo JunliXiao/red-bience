@@ -15,7 +15,8 @@
 int main() {
     std::srand(3);
     Wind wind;
-    RainScene rain(wind); SnowScene snow(wind); MatrixScene matrix;
+    Density density;
+    RainScene rain(wind, density); SnowScene snow(wind, density); MatrixScene matrix(density);
     rain.resize(100, 30); snow.resize(100, 30);
     rain.onKey(K_RIGHT); assert(wind.dir == 1);                       // 在 Rain 設風
     matrix.onKey(K_LEFT); matrix.onKey(K_RIGHT); assert(wind.dir == 1); // Matrix 不理會方向鍵，風不變

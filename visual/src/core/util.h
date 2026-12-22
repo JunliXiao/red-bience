@@ -12,6 +12,11 @@ inline float levelFraction(int level, int count) {
     return static_cast<float>(level) / static_cast<float>(count - 1);
 }
 
+// 檔位往上（delta = +1）或往下（-1）移一格，到頭就停住，不循環
+inline int stepLevel(int level, int delta, int count) {
+    return std::max(0, std::min(count - 1, level + delta));
+}
+
 // 把一個 BMP 碼點編成 UTF-8 附加到字串尾端
 inline void appendUtf8(std::string& s, uint16_t cp) {
     if (cp < 0x80) {
