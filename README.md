@@ -1,4 +1,4 @@
-# 終端機動畫：Matrix 文字雨、雨、雪
+# red-bience — 終端機動畫：Matrix 文字雨、雨、雪
 
 在 Windows 與 macOS 的終端機執行的文字動畫：三個場景，各配環境音，中央有一塊系統資訊看板。
 
@@ -7,16 +7,16 @@
 
     build.bat
 
-會自動收集 `visual\src\` 與 `audio\src\` 底下所有 `.cpp`，輸出 `build\matrix.exe`。`info.rc` 與 `info.o` 由本機自備（不在版控裡），`info.o` 放在專案根目錄。
+會自動收集 `visual\src\` 與 `audio\src\` 底下所有 `.cpp`，輸出 `build\red-bience.exe`。`info.rc` 與 `info.o` 由本機自備（不在版控裡），`info.o` 放在專案根目錄。
 
 ### macOS（Intel 已實機驗證）
 需要 Xcode Command Line Tools（`xcode-select --install`）。在專案根目錄執行：
 
     bash build.sh
-    ./build/matrix
+    ./build/red-bience
 
 ## 音效
-沒有附音樂；把你喜歡的歌轉成 FLAC，放到 `audio/assets/music.flac`（也接受 `music.wav`，或放在執行檔旁邊的 `assets/`，規格見 [audio/assets/README.md](audio/assets/README.md)）。找不到音樂或沒有音效裝置時畫面照常執行、沒有聲音；設環境變數 `MATRIX_AUDIO=off` 可強制關閉。
+沒有附音樂；把你喜歡的歌轉成 FLAC，放到 `audio/assets/music.flac`（也接受 `music.wav`，或放在執行檔旁邊的 `assets/`，規格見 [audio/assets/README.md](audio/assets/README.md)）。找不到音樂或沒有音效裝置時畫面照常執行、沒有聲音；設環境變數 `RED_BIENCE_AUDIO=off` 可強制關閉。
 
 調校環境音（不用跑整支動畫）：
 - `audio\scripts\build_lab.bat` 或 `bash audio/scripts/build_lab.sh`，產生 `audio/build/audio_lab`；執行中輸入指令即時調整（`d 0`、`d 0.5`、`d 1`、`cutoff 600`、`reverb 0.6`、`mute`、`q` 等，列表見 `audio/tests/audio_lab.cpp` 開頭）。

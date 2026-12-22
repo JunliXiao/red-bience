@@ -7,8 +7,8 @@
 #include "miniaudio_audio.h"
 
 std::unique_ptr<IAudio> makeAudio() {
-    // 環境變數 MATRIX_AUDIO=off：強制不要聲音（無頭環境、測試、單純想安靜時）
-    const char* env = std::getenv("MATRIX_AUDIO");
+    // 環境變數 RED_BIENCE_AUDIO=off：強制不要聲音（無頭環境、測試、單純想安靜時）
+    const char* env = std::getenv("RED_BIENCE_AUDIO");
     if (env && std::strcmp(env, "off") == 0) return std::make_unique<NullAudio>();
 
     auto audio = std::make_unique<MiniaudioAudio>();

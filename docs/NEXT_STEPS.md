@@ -134,16 +134,12 @@
 
 ---
 
-## 5. 改名
+## 5. 改名（已完成）
 
-建議名稱：`red-bience`（red + ambience；「red」同時是紅豆與紅色）。已查過沒有撞名。
+名稱：`red-bience`（red + ambience；「red」同時是紅豆與紅色）。已建立公開 repo `JunliXiao/red-bience` 並完成程式內改名：
 
-兩層，成本不同：
-
-1. **GitHub repo 名稱**：如果第 0 項選「建新 repo」，就直接用新名稱建立。否則在 repo 設定改名，舊網址會自動導向；本地執行 `git remote set-url origin <新網址>`。
-2. **程式裡的名稱**（另開一個 PR）：執行檔 `build/matrix(.exe)`、環境變數 `MATRIX_AUDIO`、`README.md` 與 `docs/` 的標題與描述、`.github` 設定。本機資料夾 `ascii\matrix` 要不要改名由你決定。「Matrix」場景名稱保留。
-
-改名之後要在 GitHub 補上簡介與 topics（`ascii`、`terminal`、`ambient`），因為名稱本身看不出是終端機動畫。
+1. **GitHub repo 名稱**：已在第 0 項建立 `JunliXiao/red-bience` 並補上簡介與 topics（`ascii`、`terminal`、`ambient`）。
+2. **程式裡的名稱**：執行檔改為 `build/red-bience(.exe)`、環境變數改為 `RED_BIENCE_AUDIO`、`README.md` 與 `docs/DESIGN.md` 已更新。「Matrix」場景名稱保留。本機資料夾名稱待之後重新 clone 時再切換。
 
 ---
 
