@@ -3,4 +3,6 @@ build/
 info.*
 desktop.ini
 .DS_Store
-audio/assets/*.mp3
+audio/assets/*
+!audio/assets/README.md
+
