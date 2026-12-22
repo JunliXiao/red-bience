@@ -1,9 +1,11 @@
 // audio_lab：不用跑整支動畫，單獨試聽與調校環境音。
-// 用法：audio_lab [--scene N] [--density f] [--speed f] [--wind f] [--master f]
-//                 [--tau-density s] [--tau-speed s] [--tau-wind s] [--tau-scene s] [--tau-mute s] [--seconds N]
+// 用法：audio_lab [--density f] [--master f] [--tau-density s] [--tau-mute s]
+//                 [--cutoff Hz] [--lowgain f] [--width f] [--reverb f] [--room f] [--damp f]
+//                 [--stems] [--seconds N]
 // 執行中輸入指令（一行一個，Enter 送出）：
-//   scene N | d f | s f | w f | master f | mute | unmute | tau <density|speed|wind|scene|mute> s | show | q
-//   scene 0 Matrix、1 Rain、2 Snow；d/s 為 0~1，w 為 -1~1（正為往右）
+//   d f | master f | mute | unmute | tau <density|mute> s
+//   cutoff Hz | lowgain f | width f | reverb f | room f | damp f | show | q
+//   d 為 0~1（0=遠景低通、0.5=原音、1=寬立體聲＋殘響）；--stems 可切回三軌疊加做 A/B 對照
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -17,17 +19,26 @@
 
 #include "miniaudio_audio.h"
 
-static std::mutex gMutex;       // 保護 gState / gTuning
+static std::mutex gMutex;       // 保護 gState / gTuning / gSpatial
 static AudioState gState;
 static MixerTuning gTuning;
+static SpatialTuning gSpatial;
 static std::atomic<bool> gQuit{false};
 static std::atomic<bool> gTuningChanged{false};
+static std::atomic<bool> gSpatialChanged{false};
+static int gModeLayers = 0;
 
 static void show() {
     std::lock_guard<std::mutex> lock(gMutex);
-    std::printf("scene=%zu density=%.2f speed=%.2f wind=%+.2f muted=%d | tau d=%.2f s=%.2f w=%.2f scene=%.2f mute=%.2f | master=%.2f\n",
-                gState.scene, gState.density, gState.speed, gState.wind, gState.muted ? 1 : 0,
-                gTuning.densityTau, gTuning.speedTau, gTuning.windTau, gTuning.sceneTau, gTuning.muteTau, gTuning.master);
+    std::printf("[%s] d=%.2f muted=%d master=%.2f | tau d=%.2f mute=%.2f\n",
+                gModeLayers == 1 ? "路線B 單檔即時DSP" : "路線A 三軌疊加",
+                gState.density, gState.muted ? 1 : 0, gSpatial.master,
+                gSpatial.densityTau, gSpatial.muteTau);
+    if (gModeLayers == 1) {
+        std::printf("  spatial: cutoff=%.0fHz lowgain=%.2f width=%.2f reverb=%.2f room=%.2f damp=%.2f\n",
+                    gSpatial.lowCutoffHz, gSpatial.lowGain, gSpatial.highWidth,
+                    gSpatial.highReverb, gSpatial.reverbRoom, gSpatial.reverbDamp);
+    }
     std::fflush(stdout);
 }
 
@@ -45,47 +56,66 @@ static void handle(const std::string& line) {
     else if (cmd == "d" && (in >> v)) gState.density = static_cast<float>(v);
     else if (cmd == "s" && (in >> v)) gState.speed = static_cast<float>(v);
     else if (cmd == "w" && (in >> v)) gState.wind = static_cast<float>(v);
-    else if (cmd == "master" && (in >> v)) { gTuning.master = static_cast<float>(v); gTuningChanged = true; }
+    else if (cmd == "master" && (in >> v)) {
+        gTuning.master = gSpatial.master = static_cast<float>(v);
+        gTuningChanged = gSpatialChanged = true;
+    } else if (cmd == "cutoff" && (in >> v)) { gSpatial.lowCutoffHz = static_cast<float>(v); gSpatialChanged = true; }
+    else if (cmd == "lowgain" && (in >> v)) { gSpatial.lowGain = static_cast<float>(v); gSpatialChanged = true; }
+    else if (cmd == "width" && (in >> v)) { gSpatial.highWidth = static_cast<float>(v); gSpatialChanged = true; }
+    else if (cmd == "reverb" && (in >> v)) { gSpatial.highReverb = static_cast<float>(v); gSpatialChanged = true; }
+    else if (cmd == "room" && (in >> v)) { gSpatial.reverbRoom = static_cast<float>(v); gSpatialChanged = true; }
+    else if (cmd == "damp" && (in >> v)) { gSpatial.reverbDamp = static_cast<float>(v); gSpatialChanged = true; }
     else if (cmd == "tau") {
         std::string which;
         if (in >> which >> v) {
             const float f = static_cast<float>(v);
-            if (which == "density") gTuning.densityTau = f;
-            else if (which == "speed") gTuning.speedTau = f;
-            else if (which == "wind") gTuning.windTau = f;
-            else if (which == "scene") gTuning.sceneTau = f;
-            else if (which == "mute") gTuning.muteTau = f;
+            if (which == "density") { gTuning.densityTau = gSpatial.densityTau = f; }
+            else if (which == "speed") { gTuning.speedTau = f; }
+            else if (which == "wind") { gTuning.windTau = f; }
+            else if (which == "scene") { gTuning.sceneTau = f; }
+            else if (which == "mute") { gTuning.muteTau = gSpatial.muteTau = f; }
             else { std::printf("未知的 tau：%s\n", which.c_str()); return; }
-            gTuningChanged = true;
+            gTuningChanged = gSpatialChanged = true;
         }
     } else { std::printf("看不懂：%s\n", line.c_str()); }
-    // 離開 lock_guard 範圍前先放掉再顯示，避免死鎖
-    (void)0;
 }
 
 int main(int argc, char** argv) {
     float seconds = 0.0f;   // 0 = 一直跑，直到輸入 q
+    bool preferStems = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&](float& out) { if (i + 1 < argc) out = static_cast<float>(std::atof(argv[++i])); };
         float f = 0.0f;
-        if (a == "--scene") { next(f); gState.scene = static_cast<std::size_t>(f < 0 ? 0 : f); }
+        if (a == "--stems") preferStems = true;
+        else if (a == "--scene") { next(f); gState.scene = static_cast<std::size_t>(f < 0 ? 0 : f); }
         else if (a == "--density") next(gState.density);
         else if (a == "--speed") next(gState.speed);
         else if (a == "--wind") next(gState.wind);
-        else if (a == "--master") next(gTuning.master);
-        else if (a == "--tau-density") next(gTuning.densityTau);
+        else if (a == "--master") { next(f); gTuning.master = gSpatial.master = f; }
+        else if (a == "--tau-density") { next(f); gTuning.densityTau = gSpatial.densityTau = f; }
         else if (a == "--tau-speed") next(gTuning.speedTau);
         else if (a == "--tau-wind") next(gTuning.windTau);
         else if (a == "--tau-scene") next(gTuning.sceneTau);
-        else if (a == "--tau-mute") next(gTuning.muteTau);
+        else if (a == "--tau-mute") { next(f); gTuning.muteTau = gSpatial.muteTau = f; }
+        else if (a == "--cutoff") next(gSpatial.lowCutoffHz);
+        else if (a == "--lowgain") next(gSpatial.lowGain);
+        else if (a == "--width") next(gSpatial.highWidth);
+        else if (a == "--reverb") next(gSpatial.highReverb);
+        else if (a == "--room") next(gSpatial.reverbRoom);
+        else if (a == "--damp") next(gSpatial.reverbDamp);
         else if (a == "--seconds") next(seconds);
         else { std::fprintf(stderr, "未知的參數：%s\n", a.c_str()); return 2; }
     }
 
     MiniaudioAudio audio(gTuning);
+    audio.setSpatialTuning(gSpatial);
     const char* err = nullptr;
-    if (!audio.start(&err)) { std::fprintf(stderr, "無法開啟音訊裝置：%s\n", err ? err : "?"); return 1; }
+    if (!audio.start(&err, nullptr, preferStems)) {
+        std::fprintf(stderr, "無法啟動音訊：%s\n", err ? err : "?");
+        return 1;
+    }
+    gModeLayers = audio.activeLayers();
     audio.update(0.0f, gState);
 
     std::printf("audio_lab 已啟動。輸入 show 看目前狀態，q 離開。\n");
@@ -106,6 +136,7 @@ int main(int argc, char** argv) {
             std::lock_guard<std::mutex> lock(gMutex);
             audio.update(0.02f, gState);
             if (gTuningChanged.exchange(false)) audio.setTuning(gTuning);
+            if (gSpatialChanged.exchange(false)) audio.setSpatialTuning(gSpatial);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         if (seconds > 0.0f && std::chrono::duration<float>(std::chrono::steady_clock::now() - t0).count() >= seconds) break;
