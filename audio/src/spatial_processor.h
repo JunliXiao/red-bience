@@ -18,7 +18,7 @@ struct SpatialTuning {
     float reverbRoom  = 0.86f;    // 殘響房間大小／衰減（0 ~ 0.95）
     float reverbDamp  = 0.25f;    // 殘響高頻阻尼（0 ~ 1，越高越溫暖）
     float densityTau  = 0.8f;     // 密度平滑時間常數（秒）
-    float muteTau     = 0.15f;    // 靜音平滑時間常數（秒）
+    float muteTau     = 0.22f;    // 靜音平滑時間常數（秒）
     float master      = 0.5f;     // 總音量（0 ~ 1）
 };
 
