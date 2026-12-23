@@ -11,11 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # info.o 由開發者本機自備、不在版控裡；CI 用空的目的檔代替
-      - name: Create placeholder info.o
-        shell: bash
-        run: g++ -x c++ -c - -o info.o </dev/null
-
       - name: Build
         shell: cmd
         run: call build.bat
