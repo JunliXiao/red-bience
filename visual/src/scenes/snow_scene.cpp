@@ -15,6 +15,7 @@
 #include "core/util.h"
 #include "core/wind.h"
 #include "core/world.h"
+#include "scenes/snow_ground.h"
 
 namespace {
 
@@ -55,6 +56,14 @@ constexpr float SNOW_DENSITY_TRANSITION_SECONDS = 3.0f;
 constexpr float SNOW_FADE_SECONDS = 1.2f;
 constexpr int   SNOW_FADE_STEPS = 5;
 
+// 地面積雪的外觀（積多快、多高在 snow_ground.h）：每一欄最上面一格依「填滿幾成」由少到多挑字元，下面都是 SNOW_GROUND_BODY_GLYPH。
+// 不用 U+2581 ~ U+2588（▁▂▃…），它們屬於 Ambiguous，見 docs/DESIGN.md §3
+constexpr uint16_t SNOW_GROUND_TOP_GLYPHS[] = {'.', ':', '*'};
+constexpr uint16_t SNOW_GROUND_BODY_GLYPH = '#';
+constexpr float SNOW_GROUND_MIN_VISIBLE = 0.15f;    // 最上面一格填不到這個比例就不畫
+constexpr int SNOW_GROUND_TOP_COLOR  = 251;         // 表面；比近景的雪花暗，才不會搶過正在飄的雪
+constexpr int SNOW_GROUND_BODY_COLOR = 245;         // 內部
+
 constexpr int SNOW_PANEL_BORDER_COLOR = 250;        // 中央看板：邊框
 constexpr int SNOW_PANEL_TEXT_COLOR   = 231;        // 中央看板：文字
 // ============================================================
@@ -75,6 +84,10 @@ public:
         colors_[1] = sgr256(SNOW_PANEL_TEXT_COLOR, true);
         pal_[PAL_PANEL_BORDER] = colors_[0].c_str();
         pal_[PAL_PANEL_TEXT]   = colors_[1].c_str();
+        groundColors_[0] = sgr256(SNOW_GROUND_TOP_COLOR, false);
+        groundColors_[1] = sgr256(SNOW_GROUND_BODY_COLOR, false);
+        pal_[PAL_GROUND_TOP]  = groundColors_[0].c_str();
+        pal_[PAL_GROUND_BODY] = groundColors_[1].c_str();
         for (int l = 0; l < LAYERS; ++l) {
             for (int k = 0; k < SNOW_FADE_STEPS; ++k) {     // 亮度由暗到亮；最後一檔是原色
                 const float f = static_cast<float>(k + 1) / static_cast<float>(SNOW_FADE_STEPS);
@@ -98,6 +111,7 @@ public:
         height_ = h;
         for (int l = 0; l < LAYERS; ++l)
             rescatterLayer(l); // 開場就已經在下雪：散佈在整個畫面（不經過過渡）
+        ground_.resize(w, h, frand());   // 積雪歸零
     }
 
     void update(float dt) override {
@@ -117,12 +131,15 @@ public:
                 if (f.phase > TWO_PI) f.phase -= TWO_PI;   // dt 有上限（MAX_DT），減一次就夠
                 f.x = std::fmod(f.x, w);                   // 橫向環繞：密度不會因為風而偏向某一側
                 if (f.x < 0.0f) f.x += w;
-                if (f.y >= static_cast<float>(height_)) {
+                const float surface = static_cast<float>(height_) - ground_.rows(column(f, width_));
+                if (f.y >= surface) {
+                    if (!f.dying && f.fade >= 1.0f) ground_.land(column(f, width_), flakeAmount());   // 過渡中的雪花不算，切換密度時積雪才不會突增
                     if (f.dying) f.fade = 0.0f;            // 正在淡出的落出畫面就直接結束，不再重生
-                    else spawn(f, l, /*anywhere=*/false);  // 落出畫面：從頂端重新落下
+                    else spawn(f, l, /*anywhere=*/false);  // 落地：從頂端重新落下
                 }
             }
         }
+        ground_.update(dt);
     }
 
     void draw(Cell* grid, int w, int h, const Rect&) override {
@@ -133,11 +150,10 @@ public:
                 if (level < 0) continue;                   // 還沒淡入（完全透明）
                 const int cy = static_cast<int>(std::floor(f.y));
                 if (cy < 0 || cy >= h) continue;
-                int cx = static_cast<int>(std::floor(f.x + f.amp * std::sin(f.phase))) % w;
-                if (cx < 0) cx += w;
-                grid[static_cast<size_t>(cy) * w + cx] = Cell{f.glyph, flakeColor(l, level)};
+                grid[static_cast<size_t>(cy) * w + column(f, w)] = Cell{f.glyph, flakeColor(l, level)};
             }
         }
+        drawGround(grid, w, h);
     }
 
     bool onKey(int key) override {
@@ -160,8 +176,11 @@ private:
     static_assert(countOf(SNOW_SWAY_AMPLITUDE) == LAYERS, "SNOW_SWAY_AMPLITUDE needs one entry per layer");
     static_assert(countOf(SNOW_COLOR) == LAYERS, "SNOW_COLOR needs one entry per layer");
     static_assert(countOf(SNOW_GLYPHS) == LAYERS, "SNOW_GLYPHS needs one row per layer");
+    static_assert(GROUND_LEVELS == DENSITY_LEVELS, "GROUND_ROWS_PER_MINUTE must have DENSITY_LEVELS entries (shared density)");
     static_assert(SNOW_FADE_STEPS >= 1, "SNOW_FADE_STEPS must be at least 1");
-    static_assert(PAL_SCENE_0 + LAYERS * SNOW_FADE_STEPS <= PAL_SIZE,
+    static constexpr int PAL_GROUND_TOP  = PAL_SCENE_0 + LAYERS * SNOW_FADE_STEPS;
+    static constexpr int PAL_GROUND_BODY = PAL_GROUND_TOP + 1;
+    static_assert(PAL_GROUND_BODY < PAL_SIZE,
                   "too many layers / fade steps for the palette (raise PAL_SIZE)");
     static_assert(DENSITY_LEVEL_COUNT == DENSITY_LEVELS, "SNOW_DENSITY_LEVELS must have DENSITY_LEVELS entries (shared density)");
     static constexpr float TWO_PI = 6.28318531f;
@@ -181,6 +200,39 @@ private:
         bool  dying = false;      // 正在淡出（淡到 0 就移除，不再重生）
         uint16_t glyph = '*';
     };
+
+    // 雪花目前畫在哪一欄（基準位置加上搖擺，橫向環繞）
+    static int column(const Flake& f, int w) {
+        const int cx = static_cast<int>(std::floor(f.x + f.amp * std::sin(f.phase))) % w;
+        return cx < 0 ? cx + w : cx;
+    }
+
+    // 一片雪落地時的份量（列）：每分鐘要積的列數 ÷ 每欄每分鐘平均落下幾片
+    float flakeAmount() const {
+        float fallRows = 0.0f;   // 各層落速依數量比例加權的平均（列／秒）
+        for (int l = 0; l < LAYERS; ++l) fallRows += SNOW_FALL_SPEED[l] * SNOW_LAYER_SHARE_PERCENT[l] / 100.0f;
+        const float landingsPerMinute = SNOW_DENSITY_LEVELS[density_.level] * fallRows * 60.0f;
+        return GROUND_ROWS_PER_MINUTE[density_.level] / landingsPerMinute;
+    }
+
+    void drawGround(Cell* grid, int w, int h) const {
+        constexpr int TOPS = countOf(SNOW_GROUND_TOP_GLYPHS);
+        for (int x = 0; x < w; ++x) {
+            const float rows = ground_.shownRows(x);
+            const int full = static_cast<int>(rows);
+            const float part = rows - static_cast<float>(full);
+            const bool partVisible = part >= SNOW_GROUND_MIN_VISIBLE;
+            for (int r = 0; r < full; ++r) {
+                const bool top = r == full - 1 && !partVisible;    // 露在最上面的一格用表面的顏色
+                grid[static_cast<size_t>(h - 1 - r) * w + x] =
+                    Cell{SNOW_GROUND_BODY_GLYPH, static_cast<uint8_t>(top ? PAL_GROUND_TOP : PAL_GROUND_BODY)};
+            }
+            if (!partVisible) continue;
+            const float level = (part - SNOW_GROUND_MIN_VISIBLE) / (1.0f - SNOW_GROUND_MIN_VISIBLE);
+            grid[static_cast<size_t>(h - 1 - full) * w + x] =
+                Cell{SNOW_GROUND_TOP_GLYPHS[std::min(TOPS - 1, static_cast<int>(level * TOPS))], static_cast<uint8_t>(PAL_GROUND_TOP)};
+        }
+    }
 
     // 重新生成一片雪。anywhere = true：散佈在整個畫面高度（開場、增加密度時）；
     // false：從畫面頂端上方一點點開始（落出畫面後重生）。兩者在穩態下的垂直分佈一致。
@@ -219,6 +271,8 @@ private:
     std::vector<Flake> layers_[LAYERS];
     PopulationState pop_[LAYERS];
     std::vector<uint16_t> glyphs_[LAYERS];
+    SnowGround ground_;
+    std::string groundColors_[2];
     std::string colors_[2 + LAYERS * SNOW_FADE_STEPS];
     const char* pal_[PAL_SIZE] = {};
 };
