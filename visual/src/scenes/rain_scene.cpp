@@ -32,8 +32,8 @@ constexpr float RAIN_DENSITY_LEVELS[] = {0.010f, 0.028f, 0.063f};
 // 雨絲斜率由側風風速與近層落速自動換算（見 docs/DESIGN.md §6）；斜率 0.5 約等於 '\' 字元本身的傾斜角。
 constexpr float RAIN_WIND_FOLLOW = 1.0f;
 // 雨對陣風的反應倍率（1 = 和雪相同）。雨落得快、斜率變化小，不放大就看不出陣風。
-// 陣風最強時斜率約 0.9；超過 1 雨絲會散成不相連的字元
-constexpr float RAIN_GUST_SCALE = 2.0f;
+// 平常斜率約 0.3，陣風最強時約 0.95；超過 1 雨絲會散成不相連的字元
+constexpr float RAIN_GUST_SCALE = 1.4f;
 // 實際斜率小於此值時畫成直線，否則畫成 '/' 或 '\'
 constexpr float RAIN_VERTICAL_THRESHOLD = 0.2f;
 // 垂直雨絲的字元：遠、中、近（¦ 是 U+00A6，窄寬度、各字型都有，用來表現遠處較淡的細絲）

@@ -10,7 +10,7 @@
 #include "scenes/snow_ground.h"
 
 // ---- 可調參數 ----
-constexpr float SPRAY_RATE       = 2.0f;    // 吹起的多寡：每欄每秒幾粒（再乘上陣風強度與積雪高度佔上限的比例）
+constexpr float SPRAY_RATE       = 0.75f;   // 吹起的多寡：每欄每秒幾粒（再乘上陣風強度與積雪高度佔上限的比例）
 constexpr float SPRAY_MIN_ROWS   = 0.5f;    // 積雪不到這個高度（列）就吹不起來
 constexpr float SPRAY_GRAIN_ROWS = 0.12f;   // 一粒帶走多少積雪（列）
 constexpr float SPRAY_RISE_MIN   = 3.0f;    // 揚起的初速（列／秒）；高度 = 初速² ÷ (2 × 重力)，約 0.5 ~ 2.5 列

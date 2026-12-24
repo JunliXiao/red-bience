@@ -28,7 +28,7 @@ int main() {
         for (int x = 40; x < 60; ++x) g.rows_[x] = 5.0f;
         SnowSpray s; const float before = total(g, s); std::size_t most = 0; float highest = 0;
         for (int i = 0; i < 15 * 4; ++i) {
-            s.update(dt, vx, 0.5f, g, 100);
+            s.update(dt, vx, 1.3f, g, 100);
             most = std::max(most, s.grains().size());
             for (const auto& p : s.grains()) { assert(p.x >= 0.0f && p.x <= 100.0f && p.amount >= 0.0f); highest = std::max(highest, p.up); }
             for (float r : g.rows_) assert(r >= 0.0f && r <= g.maxRows());
@@ -51,7 +51,7 @@ int main() {
         for (int i = 0; i < 300; ++i) s.update(dt, 20.0f, 0.0f, g, 100);
         assert(s.grains().empty() && std::rand() == next);
         for (float& r : g.rows_) r = SPRAY_MIN_ROWS * 0.9f;
-        for (int i = 0; i < 300; ++i) { s.update(dt, 20.0f, 0.6f, g, 100); assert(s.grains().empty()); }
+        for (int i = 0; i < 300; ++i) { s.update(dt, 20.0f, 1.6f, g, 100); assert(s.grains().empty()); }
     }
     // 3. 場景：無風時沒有細雪；有風時陣風來了才有；縮放視窗會清空；極端的視窗大小不出錯
     {
@@ -70,7 +70,7 @@ int main() {
             s.resize(ww, hh); assert(s.spray_.grains().empty());
             std::vector<Cell> g2(static_cast<std::size_t>(ww) * hh + 1);
             for (float& r : s.ground_.rows_) r = s.ground_.maxRows();
-            w.gust = 0.6f;
+            w.gust = 1.6f;
             for (int i = 0; i < 30; ++i) { s.update(dt); s.draw(g2.data(), ww, hh, Rect{}); }
         }
     }

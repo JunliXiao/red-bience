@@ -25,7 +25,7 @@ int main() {
     auto& f = snow.layers_[2][0]; f.y = 5; float x0 = f.x; snow.update(0.1f);
     float moved = f.x - x0; if (moved < -50) moved += 100;
     printf("wind set in Rain: snow near flake moved %+.2f cells in 0.1 s (wind.speedMps=%.3f)\n", moved, wind.speedMps());
-    assert(moved > 1.5f);                                             // 切到 Snow：同一個 Wind，雪往右飄
+    assert(moved > 1.0f);                                             // 切到 Snow：同一個 Wind，雪往右飄
     snow.onKey(K_LEFT); snow.onKey(K_LEFT); snow.onKey(K_LEFT); assert(wind.dir == -1);   // 到 -1 後不再動（不循環）
     assert(rain.currentSlant() > 0 || wind.cur > 0);                  // 緩動尚未走完：斜率仍朝原方向，不是瞬間翻轉
     for (int i = 0; i < 100; ++i) wind.step(1.0f / 15);

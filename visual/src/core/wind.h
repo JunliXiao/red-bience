@@ -21,10 +21,14 @@ struct Wind {
     // 設定陣風的亂數種子（不設就是固定序列）
     void seedGusts(std::uint32_t seed) { rng_ = seed; }
 
-    // 處理方向鍵（只認 ← →）。回傳 true 表示這個鍵屬於風（即使已經在邊界、沒有任何變化）
+    // 處理方向鍵（只認 ← →）。已經吹向某一邊時再按同方向，會主動吹起一陣陣風（見 requestGust）。
+    // 回傳 true 表示這個鍵屬於風（即使已經在邊界、沒有任何變化）
     bool handleKey(int key);
 
 private:
+    void  push(int d);
+    void  requestGust();
+    void  startGust(float elapsed);
     void  stepGust(float dt);
     float randRange(float lo, float hi);
 
@@ -33,6 +37,7 @@ private:
     bool  waiting_ = false;    // 正在倒數下一陣
     float wait_ = 0.0f;        // 距離下一陣的秒數
     bool  blowing_ = false;    // 正在吹
+    float rest_ = 0.0f;        // 一陣結束後，還要幾秒才能主動觸發
     float gustTime_ = 0.0f;    // 這一陣已經吹了幾秒
     float gustPeak_ = 0.0f;    // 這一陣的峰值
     float gustFall_ = 0.0f;    // 這一陣從峰值退去要幾秒

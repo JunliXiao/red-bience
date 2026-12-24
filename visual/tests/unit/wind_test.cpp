@@ -49,7 +49,7 @@ int main() {
             g.step(dt);
             assert(g.gust >= 0.0f && g.gust <= GUST_PEAK_MAX + 1e-5f);
             assert(g.speedMps() * dir > 0.0f && std::fabs(g.speedMps()) >= std::fabs(g.cur) * WIND_SPEED_MPS - 1e-6f);
-            assert(std::fabs(g.gust - last) < 0.1f);
+            assert(std::fabs(g.gust - last) < GUST_PEAK_MAX * 0.15f);
             if (g.gust > 0.0f) {
                 if (last == 0.0f) { assert(quiet > GUST_INTERVAL_MIN_SECONDS - 0.2f && quiet < GUST_INTERVAL_MAX_SECONDS + 0.2f); blow = peak = 0; ++count; }
                 blow += dt; peak = std::max(peak, g.gust); quiet = 0;
@@ -74,6 +74,41 @@ int main() {
     { Wind g15, g60; g15.dir = g60.dir = 1; g15.seedGusts(7); g60.seedGusts(7); float worst = 0;
       for (int i = 0; i < 15 * 60; ++i) { g15.step(1.0f / 15); for (int k = 0; k < 4; ++k) g60.step(1.0f / 60); worst = std::max(worst, std::fabs(g15.gust - g60.gust)); }
       printf("15 vs 60 fps over 60 s: worst gust difference %.4f\n", worst); assert(worst < 0.1f); }
+    // ---- 主動陣風：已經吹向某一邊時再按同方向 ----
+    for (int dir : {-1, 1}) {
+        const int key = dir > 0 ? K_RIGHT : K_LEFT, opposite = dir > 0 ? K_LEFT : K_RIGHT;
+        const float dt = 1.0f / 15;
+        auto run = [&](Wind& g, float seconds) { for (int i = 0; i < std::lround(seconds * 15); ++i) g.step(dt); };
+        Wind g; g.handleKey(key); run(g, 1.0f);
+        g.handleKey(key); g.step(dt); assert(g.dir == dir && !g.blowing_);          // 風還沒吹穩：忽略
+        run(g, 2.0f); g.handleKey(key); assert(g.blowing_ && g.gust == 0.0f);         // 觸發，但從 0 平滑增強
+        run(g, 1.0f); assert(g.gust >= GUST_PEAK_MIN * 0.95f && g.gust <= GUST_PEAK_MAX && g.speedMps() * dir > WIND_SPEED_MPS * 1.2f);
+        const float peak = g.gustPeak_, at = g.gustTime_;
+        g.handleKey(key); assert(g.gustPeak_ == peak && g.gustTime_ == at);           // 正在吹：忽略，不重來
+        while (g.blowing_) g.step(dt);
+        g.handleKey(key); assert(!g.blowing_);                                        // 剛吹完：忽略
+        run(g, GUST_KEY_REST_SECONDS + 0.2f); assert(!g.blowing_);                    // 忽略的按鍵沒有排隊
+        g.handleKey(key); assert(g.blowing_);
+        // 反方向仍然是改變風向；無風時不能觸發
+        g.handleKey(opposite); assert(g.dir == 0);
+        while (g.blowing_) g.step(dt);
+        run(g, 10.0f); assert(!g.blowing_ && std::fabs(g.speedMps()) < 1e-3f);
+    }
+    // 一直按住（每幀一次）：不會連成一片，每陣之間至少隔 GUST_KEY_REST_SECONDS
+    { Wind g; float quiet = 0, minQuiet = 99; int count = 0; bool prev = false;
+      for (int i = 0; i < 15 * 120; ++i) {
+          g.handleKey(K_RIGHT); g.step(1.0f / 15);
+          if (g.blowing_ && !prev) { if (count++) minQuiet = std::min(minQuiet, quiet); quiet = 0; }
+          if (!g.blowing_) quiet += 1.0f / 15;
+          prev = g.blowing_;
+      }
+      printf("key held for 120 s: %d gusts, shortest pause %.1f s\n", count, minQuiet);
+      assert(count >= 12 && count <= 18 && minQuiet >= GUST_KEY_REST_SECONDS - 0.1f); }
+    // 主動觸發後，自然陣風重新倒數
+    { Wind g; g.dir = 1; for (int i = 0; i < 15 * 7; ++i) g.step(1.0f / 15);
+      g.handleKey(K_RIGHT); assert(g.blowing_); while (g.blowing_) g.step(1.0f / 15);
+      float quiet = 0; while (!g.blowing_) { g.step(1.0f / 15); quiet += 1.0f / 15; }
+      assert(quiet > GUST_INTERVAL_MIN_SECONDS - 0.2f); }
     // 陣風不可動用 std::rand()，否則會改變粒子的亂數序列
     { std::srand(9); const int r1 = std::rand(); std::srand(9); Wind g; g.dir = 1; for (int i = 0; i < 1500; ++i) g.step(1.0f / 15); assert(std::rand() == r1); }
     puts("Wind: all asserts passed");
