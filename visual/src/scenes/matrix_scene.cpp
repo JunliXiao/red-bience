@@ -138,7 +138,7 @@ private:
     static constexpr uint8_t C_BODY = PAL_SCENE_0 + 1;
     static constexpr uint8_t C_TAIL = PAL_SCENE_0 + 2;
 
-    // 三種顏色主題（駭客綠 / 賽博龐克粉藍 / 警報紅）
+    // 三種顏色主題（警報紅 / 賽博龐克粉藍 / 駭客綠）；第一種是啟動時的配色
     struct Theme {
         const char* head;
         const char* body;
@@ -146,9 +146,9 @@ private:
         const char* box;
     };
     static constexpr Theme THEMES[] = {
-        {"\x1B[1;97m", "\x1B[38;5;46m",  "\x1B[38;5;22m",  "\x1B[1;38;5;46m"},
+        {"\x1B[1;93m", "\x1B[38;5;196m", "\x1B[38;5;88m",  "\x1B[1;38;5;196m"},
         {"\x1B[1;97m", "\x1B[38;5;51m",  "\x1B[38;5;201m", "\x1B[1;38;5;213m"},
-        {"\x1B[1;93m", "\x1B[38;5;196m", "\x1B[38;5;88m",  "\x1B[1;38;5;196m"}
+        {"\x1B[1;97m", "\x1B[38;5;46m",  "\x1B[38;5;22m",  "\x1B[1;38;5;46m"}
     };
     static constexpr const char* COLOR_WHITE = "\x1B[1;97m"; // 看板文字用的白色
 
