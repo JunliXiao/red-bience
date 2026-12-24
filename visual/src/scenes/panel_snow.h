@@ -63,16 +63,30 @@ public:
     int left() const { return left_; }                           // 最左邊一欄
     int right() const { return left_ + static_cast<int>(rows_.size()); }   // 最右邊一欄的下一欄
     int base() const { return base_; }                           // 上框線所在的列；雪積在它上面
+    bool covers(int x) const { return x >= left_ && x < right(); }
+    float rows(int x) const { return rows_[static_cast<std::size_t>(x - left_)]; }
     float shownRows(int x) const { return shown_[static_cast<std::size_t>(x - left_)]; }
     const std::vector<Piece>& pieces() const { return pieces_; }
 
     // 一片雪由 y0 落到 y1、位在第 x 欄：經過看板上緣就加高。雪花本身照舊從看板後面飄過，下方才不會少一塊雪
     void pass(int x, float y0, float y1, float amount) {
         const float edge = static_cast<float>(base_);
-        if (x < left_ || x >= right() || y0 >= edge || y1 < edge) return;
+        if (!covers(x) || y0 >= edge || y1 < edge) return;
         add(x, 0.5f * amount);
         add(x - 1, 0.25f * amount);
         add(x + 1, 0.25f * amount);
+    }
+
+    // 從第 x 欄拿走 / 放回一些積雪（陣風吹雪用）。take 回傳實際拿走的量
+    float take(int x, float amount) {
+        float& r = rows_[static_cast<std::size_t>(x - left_)];
+        const float t = std::min(r, amount);
+        r -= t;
+        return t;
+    }
+    void put(int x, float amount) {
+        float& r = rows_[static_cast<std::size_t>(x - left_)];
+        r = std::min(PANEL_SNOW_MAX_ROWS, r + amount);
     }
 
     void update(float dt, SnowGround& ground, int w, int h) {
@@ -92,7 +106,7 @@ public:
 
 private:
     void add(int x, float amount) {
-        if (x < left_ || x >= right()) return;                   // 落在邊緣外的就不算
+        if (!covers(x)) return;                                  // 落在邊緣外的就不算
         const std::size_t i = static_cast<std::size_t>(x - left_);
         const float full = std::min(1.0f, rows_[i] / cap_[i]);
         rows_[i] = std::min(PANEL_SNOW_MAX_ROWS, rows_[i] + amount * (1.0f - full * full * full * full));

@@ -152,7 +152,7 @@ public:
             }
         }
         // 風向轉換途中 |cur| 小於 1，陣風的力道也跟著小
-        spray_.update(dt, nearVx, wind_.gust * std::fabs(wind_.cur), ground_, width_);
+        spray_.update(dt, nearVx, wind_.gust * std::fabs(wind_.cur), ground_, panelSnow_, width_, height_);
         panelSnow_.update(dt, ground_, width_, height_);
         ground_.update(dt);
     }
