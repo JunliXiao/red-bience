@@ -53,12 +53,21 @@ public:
 
     // 一片雪落在第 x 欄。amount = 這片雪的總量（列），一半落在當欄、左右各四分之一
     void land(int x, float amount) {
-        const std::size_t n = rows_.size();
-        if (cap_ <= 0.0f || n == 0) return;
-        const std::size_t c = static_cast<std::size_t>(x);
-        add(c, 0.5f * amount);
-        add((c + 1) % n, 0.25f * amount);       // 攤開一點，表面才不會太碎
-        add((c + n - 1) % n, 0.25f * amount);
+        if (cap_ <= 0.0f) return;
+        spread(x, amount, [this](std::size_t i, float a) {
+            const float full = rows_[i] / cap_;
+            rows_[i] = std::min(cap_, rows_[i] + a * drift_[i] * (1.0f - full * full * full * full));
+            return a;
+        });
+    }
+
+    // 從第 x 欄附近拿走 / 放回一些積雪（陣風吹雪用），份量的分法和落雪相同，但不受雪丘與上限的快慢影響。
+    // take 回傳實際拿走的量：不夠時拿到見底為止
+    float take(int x, float amount) {
+        return spread(x, amount, [this](std::size_t i, float a) { const float t = std::min(rows_[i], a); rows_[i] -= t; return t; });
+    }
+    void put(int x, float amount) {
+        spread(x, amount, [this](std::size_t i, float a) { rows_[i] = std::min(cap_, rows_[i] + a); return a; });
     }
 
     void update(float dt) {
@@ -79,10 +88,13 @@ public:
     }
 
 private:
-    void add(std::size_t x, float amount) {
-        float& r = rows_[x];
-        const float full = r / cap_;
-        r = std::min(cap_, r + amount * drift_[x] * (1.0f - full * full * full * full));
+    // 把 amount 攤到當欄（一半）與左右兩欄（各四分之一），表面才不會太碎。fn(欄, 份量)；回傳 fn 結果的總和
+    template <typename Fn>
+    float spread(int x, float amount, Fn fn) {
+        const std::size_t n = rows_.size();
+        if (n == 0) return 0.0f;
+        const std::size_t c = static_cast<std::size_t>(x);
+        return fn(c, 0.5f * amount) + fn((c + 1) % n, 0.25f * amount) + fn((c + n - 1) % n, 0.25f * amount);
     }
 
     float cap_ = 0.0f;

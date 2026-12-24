@@ -16,6 +16,7 @@
 #include "core/wind.h"
 #include "core/world.h"
 #include "scenes/snow_ground.h"
+#include "scenes/snow_spray.h"
 
 namespace {
 
@@ -63,6 +64,9 @@ constexpr uint16_t SNOW_GROUND_BODY_GLYPH = '#';
 constexpr float SNOW_GROUND_MIN_VISIBLE = 0.15f;    // 最上面一格填不到這個比例就不畫
 constexpr int SNOW_GROUND_TOP_COLOR  = 251;         // 表面；比近景的雪花暗，才不會搶過正在飄的雪
 constexpr int SNOW_GROUND_BODY_COLOR = 245;         // 內部
+// 陣風吹起的細雪（多寡與飛多遠在 snow_spray.h），用表面的顏色；依位置在格子的上半或下半挑字元，移動比較平滑
+constexpr uint16_t SNOW_SPRAY_GLYPH_HIGH = '\'';
+constexpr uint16_t SNOW_SPRAY_GLYPH_LOW  = '.';
 
 constexpr int SNOW_PANEL_BORDER_COLOR = 250;        // 中央看板：邊框
 constexpr int SNOW_PANEL_TEXT_COLOR   = 231;        // 中央看板：文字
@@ -112,6 +116,7 @@ public:
         for (int l = 0; l < LAYERS; ++l)
             rescatterLayer(l); // 開場就已經在下雪：散佈在整個畫面（不經過過渡）
         ground_.resize(w, h, frand());   // 積雪歸零
+        spray_.clear();
     }
 
     void update(float dt) override {
@@ -139,6 +144,8 @@ public:
                 }
             }
         }
+        // 風向轉換途中 |cur| 小於 1，陣風的力道也跟著小
+        spray_.update(dt, nearVx, wind_.gust * std::fabs(wind_.cur), ground_, width_);
         ground_.update(dt);
     }
 
@@ -152,6 +159,13 @@ public:
                 if (cy < 0 || cy >= h) continue;
                 grid[static_cast<size_t>(cy) * w + column(f, w)] = Cell{f.glyph, flakeColor(l, level)};
             }
+        }
+        for (const SnowSpray::Grain& g : spray_.grains()) {
+            const float y = static_cast<float>(h) - g.up;
+            const int cy = static_cast<int>(std::floor(y));
+            if (cy < 0 || cy >= h) continue;
+            const uint16_t glyph = y - static_cast<float>(cy) < 0.5f ? SNOW_SPRAY_GLYPH_HIGH : SNOW_SPRAY_GLYPH_LOW;
+            grid[static_cast<size_t>(cy) * w + SnowSpray::column(g, w)] = Cell{glyph, static_cast<uint8_t>(PAL_GROUND_TOP)};
         }
         drawGround(grid, w, h);
     }
@@ -272,6 +286,7 @@ private:
     PopulationState pop_[LAYERS];
     std::vector<uint16_t> glyphs_[LAYERS];
     SnowGround ground_;
+    SnowSpray spray_;
     std::string groundColors_[2];
     std::string colors_[2 + LAYERS * SNOW_FADE_STEPS];
     const char* pal_[PAL_SIZE] = {};
