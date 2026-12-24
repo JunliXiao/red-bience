@@ -1,5 +1,9 @@
 # red-bience — 終端機動畫：Matrix 文字雨、雨、雪
 
+<p align="left">
+  <img src="docs/images/red-bience-text.jpeg" alt="red-bience" width="300">
+</p>
+
 在 Windows 與 macOS 的終端機執行的文字動畫：三個場景，各配環境音，中央有一塊系統資訊看板。
 
 ## 建置
