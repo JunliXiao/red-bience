@@ -67,7 +67,7 @@ void InfoPanel::buildLines(const SysInfo& info) {
 
     lines_.assign({
         "+------------------------+",
-        "|   [ SYSTEM  ONLINE ]   |",
+        "|     [ RED-BIENCE ]     |",
         dateTimeBuf,
         "|------------------------|",
         cpuBuf,
