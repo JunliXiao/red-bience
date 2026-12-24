@@ -24,6 +24,9 @@ public:
     // reserved 是看板保留區，不必畫（看板關閉時為空矩形）。
     virtual void draw(Cell* grid, int w, int h, const Rect& reserved) = 0;
 
+    // 看板畫好之後再補畫，會蓋過看板（例如積在看板上緣的雪）。大多數場景不需要。
+    virtual void drawOver(Cell* /*grid*/, int /*w*/, int /*h*/) {}
+
     // 場景專屬按鍵（字母為大寫、方向鍵為 K_*）。回傳 true = 顏色對應變了，需要整幀重畫。
     virtual bool onKey(int key) = 0;
 

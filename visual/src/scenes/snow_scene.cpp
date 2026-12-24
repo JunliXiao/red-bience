@@ -15,6 +15,7 @@
 #include "core/util.h"
 #include "core/wind.h"
 #include "core/world.h"
+#include "scenes/panel_snow.h"
 #include "scenes/snow_ground.h"
 #include "scenes/snow_spray.h"
 
@@ -57,7 +58,7 @@ constexpr float SNOW_DENSITY_TRANSITION_SECONDS = 3.0f;
 constexpr float SNOW_FADE_SECONDS = 1.2f;
 constexpr int   SNOW_FADE_STEPS = 5;
 
-// 地面積雪的外觀（積多快、多高在 snow_ground.h）：每一欄最上面一格依「填滿幾成」由少到多挑字元，下面都是 SNOW_GROUND_BODY_GLYPH。
+// 積雪的外觀，地面與看板上緣共用（積多快、多高在 snow_ground.h、panel_snow.h）：每一欄最上面一格依「填滿幾成」由少到多挑字元，下面都是 SNOW_GROUND_BODY_GLYPH。
 // 不用 U+2581 ~ U+2588（▁▂▃…），它們屬於 Ambiguous，見 docs/DESIGN.md §3
 constexpr uint16_t SNOW_GROUND_TOP_GLYPHS[] = {'.', ':', '*'};
 constexpr uint16_t SNOW_GROUND_BODY_GLYPH = '#';
@@ -115,8 +116,10 @@ public:
         height_ = h;
         for (int l = 0; l < LAYERS; ++l)
             rescatterLayer(l); // 開場就已經在下雪：散佈在整個畫面（不經過過渡）
-        ground_.resize(w, h, frand());   // 積雪歸零
+        const float phase = frand();     // 雪丘與起伏的位置
+        ground_.resize(w, h, phase);     // 積雪歸零
         spray_.clear();
+        panelSnow_.clear(phase);
     }
 
     void update(float dt) override {
@@ -130,15 +133,19 @@ public:
             stepPopulation(layers_[l], targetCount(l), dt, SNOW_DENSITY_TRANSITION_SECONDS, SNOW_FADE_SECONDS,
                            pop_[l], [&](Flake& f) { spawn(f, l, /*anywhere=*/true); });
             for (Flake& f : layers_[l]) {
+                const float yBefore = f.y;
                 f.y += SNOW_FALL_SPEED[l] * f.speed * dt;
                 f.x += windVx * dt;
                 f.phase += f.omega * dt;
                 if (f.phase > TWO_PI) f.phase -= TWO_PI;   // dt 有上限（MAX_DT），減一次就夠
                 f.x = std::fmod(f.x, w);                   // 橫向環繞：密度不會因為風而偏向某一側
                 if (f.x < 0.0f) f.x += w;
-                const float surface = static_cast<float>(height_) - ground_.rows(column(f, width_));
+                const int col = column(f, width_);
+                const bool settled = !f.dying && f.fade >= 1.0f;   // 過渡中的雪花不積雪，切換密度時才不會突增
+                if (settled && ground_.maxRows() > 0.0f) panelSnow_.pass(col, yBefore, f.y, flakeAmount());
+                const float surface = static_cast<float>(height_) - ground_.rows(col);
                 if (f.y >= surface) {
-                    if (!f.dying && f.fade >= 1.0f) ground_.land(column(f, width_), flakeAmount());   // 過渡中的雪花不算，切換密度時積雪才不會突增
+                    if (settled) ground_.land(col, flakeAmount());
                     if (f.dying) f.fade = 0.0f;            // 正在淡出的落出畫面就直接結束，不再重生
                     else spawn(f, l, /*anywhere=*/false);  // 落地：從頂端重新落下
                 }
@@ -146,11 +153,13 @@ public:
         }
         // 風向轉換途中 |cur| 小於 1，陣風的力道也跟著小
         spray_.update(dt, nearVx, wind_.gust * std::fabs(wind_.cur), ground_, width_);
+        panelSnow_.update(dt, ground_, width_, height_);
         ground_.update(dt);
     }
 
-    void draw(Cell* grid, int w, int h, const Rect&) override {
+    void draw(Cell* grid, int w, int h, const Rect& reserved) override {
         if (w <= 0 || h <= 0) return;
+        panelSnow_.setPanel(reserved);
         for (int l = 0; l < LAYERS; ++l) {                 // 由遠到近，近的蓋過遠的
             for (const Flake& f : layers_[l]) {
                 const int level = fadeLevel(f.fade, SNOW_FADE_STEPS);
@@ -167,7 +176,14 @@ public:
             const uint16_t glyph = y - static_cast<float>(cy) < 0.5f ? SNOW_SPRAY_GLYPH_HIGH : SNOW_SPRAY_GLYPH_LOW;
             grid[static_cast<size_t>(cy) * w + SnowSpray::column(g, w)] = Cell{glyph, static_cast<uint8_t>(PAL_GROUND_TOP)};
         }
-        drawGround(grid, w, h);
+        for (const PanelSnow::Piece& p : panelSnow_.pieces())
+            drawSnowColumn(grid, w, h, p.x, static_cast<int>(std::floor(p.bottom)), p.shown);
+        for (int x = 0; x < w; ++x) drawSnowColumn(grid, w, h, x, h, ground_.shownRows(x));
+    }
+
+    void drawOver(Cell* grid, int w, int h) override {
+        for (int x = panelSnow_.left(); x < panelSnow_.right(); ++x)
+            drawSnowColumn(grid, w, h, x, panelSnow_.base(), panelSnow_.shownRows(x));
     }
 
     bool onKey(int key) override {
@@ -229,23 +245,22 @@ private:
         return GROUND_ROWS_PER_MINUTE[density_.level] / landingsPerMinute;
     }
 
-    void drawGround(Cell* grid, int w, int h) const {
+    // 畫一欄積雪：底部貼著第 base 列的上緣，往上 rows 列高（地面的 base = 畫面高度）
+    static void drawSnowColumn(Cell* grid, int w, int h, int x, int base, float rows) {
         constexpr int TOPS = countOf(SNOW_GROUND_TOP_GLYPHS);
-        for (int x = 0; x < w; ++x) {
-            const float rows = ground_.shownRows(x);
-            const int full = static_cast<int>(rows);
-            const float part = rows - static_cast<float>(full);
-            const bool partVisible = part >= SNOW_GROUND_MIN_VISIBLE;
-            for (int r = 0; r < full; ++r) {
-                const bool top = r == full - 1 && !partVisible;    // 露在最上面的一格用表面的顏色
-                grid[static_cast<size_t>(h - 1 - r) * w + x] =
-                    Cell{SNOW_GROUND_BODY_GLYPH, static_cast<uint8_t>(top ? PAL_GROUND_TOP : PAL_GROUND_BODY)};
-            }
-            if (!partVisible) continue;
-            const float level = (part - SNOW_GROUND_MIN_VISIBLE) / (1.0f - SNOW_GROUND_MIN_VISIBLE);
-            grid[static_cast<size_t>(h - 1 - full) * w + x] =
-                Cell{SNOW_GROUND_TOP_GLYPHS[std::min(TOPS - 1, static_cast<int>(level * TOPS))], static_cast<uint8_t>(PAL_GROUND_TOP)};
+        const auto put = [&](int y, uint16_t glyph, int color) {
+            if (x >= 0 && x < w && y >= 0 && y < h) grid[static_cast<size_t>(y) * w + x] = Cell{glyph, static_cast<uint8_t>(color)};
+        };
+        const int full = static_cast<int>(rows);
+        const float part = rows - static_cast<float>(full);
+        const bool partVisible = part >= SNOW_GROUND_MIN_VISIBLE;
+        for (int r = 0; r < full; ++r) {
+            const bool top = r == full - 1 && !partVisible;        // 露在最上面的一格用表面的顏色
+            put(base - 1 - r, SNOW_GROUND_BODY_GLYPH, top ? PAL_GROUND_TOP : PAL_GROUND_BODY);
         }
+        if (!partVisible) return;
+        const float level = (part - SNOW_GROUND_MIN_VISIBLE) / (1.0f - SNOW_GROUND_MIN_VISIBLE);
+        put(base - 1 - full, SNOW_GROUND_TOP_GLYPHS[std::min(TOPS - 1, static_cast<int>(level * TOPS))], PAL_GROUND_TOP);
     }
 
     // 重新生成一片雪。anywhere = true：散佈在整個畫面高度（開場、增加密度時）；
@@ -287,6 +302,7 @@ private:
     std::vector<uint16_t> glyphs_[LAYERS];
     SnowGround ground_;
     SnowSpray spray_;
+    PanelSnow panelSnow_;
     std::string groundColors_[2];
     std::string colors_[2 + LAYERS * SNOW_FADE_STEPS];
     const char* pal_[PAL_SIZE] = {};

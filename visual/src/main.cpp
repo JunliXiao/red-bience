@@ -186,12 +186,13 @@ int main(int argc, char** argv) {
                 scenes[sceneIdx]->resize(width, height);
             }
 
-            // 3. 組出這一幀：看板保留區 → 清空格子 → 場景繪製 → 看板疊上
+            // 3. 組出這一幀：看板保留區 → 清空格子 → 場景繪製 → 看板疊上 → 場景補畫
             Scene& scene = *scenes[sceneIdx];
             const Rect reserved = panel.refresh(width, height, sampler.sample());
             Cell* grid = renderer.beginFrame();
             scene.draw(grid, width, height, reserved);
             panel.draw(grid, width, height);
+            scene.drawOver(grid, width, height);
 
             // 4. 和上一幀比對並輸出
             console.write(renderer.present(scene.palette()));
