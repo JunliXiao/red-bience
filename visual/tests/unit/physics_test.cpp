@@ -32,6 +32,12 @@ int main() {
     wind.cur = -1.0f; assert(std::fabs(rain.currentSlant() + expect) < 1e-5f);          // 吹向左：反號
     wind.cur = 2.0f;  assert(std::fabs(rain.currentSlant() - 2 * expect) < 1e-5f);      // 風速加倍，斜率加倍（線性）
     wind.cur = 1.0f;
+    // 陣風最強時，雨絲仍然相連（斜率不超過 1），而且看得出比平常更斜
+    wind.gust = GUST_PEAK_MAX; const float gustSlope = rain.currentSlant(); wind.gust = 0.0f;
+    printf("rain slope at peak gust: %.2f\n", gustSlope);
+    assert(gustSlope <= 1.0f && gustSlope > slope * 1.5f);
+    // 每幀位移不超過雨絲長度，否則軌跡會變成虛線（15 FPS）
+    for (int l = 0; l < 3; ++l) assert(RAIN_FALL_SPEED[l] * (1.0f + RAIN_SPEED_JITTER) / 15.0f <= RAIN_STREAK_LEN[l]);
 
     // 3. 垂直速度不受風影響；橫移 = 斜率 × 垂直位移；各層斜率一致（雨絲互相平行）
     for (int l = 0; l < 3; ++l) {

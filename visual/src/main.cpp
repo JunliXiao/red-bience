@@ -4,6 +4,7 @@
 
 #include <cctype>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -127,6 +128,7 @@ int main(int argc, char** argv) {
         std::srand(static_cast<unsigned int>(std::time(nullptr)));
 
         Wind wind; // 風：Rain、Snow 共用，由外殼持有
+        wind.seedGusts(static_cast<std::uint32_t>(std::time(nullptr)));
         Density density; // 密度：三個場景共用，由外殼持有（Z / X），切換場景時不會重置
         density.level = opts.densityLevel;
         bool muted = opts.muted; // 靜音（M 鍵）

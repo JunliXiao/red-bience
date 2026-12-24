@@ -20,17 +20,20 @@ namespace {
 
 // ---- 可調參數 ----
 // 景深層由遠到近；層數由第一個陣列的長度決定，所有「每層一個值」的陣列長度須一致（見 docs/DESIGN.md §7）。
-constexpr float RAIN_FALL_SPEED[]  = {18.0f, 28.0f, 40.0f};  // 落下速度（列／秒），固定不可調；最近一層 ÷ ROWS_PER_METER = 自然落速（約 6 公尺／秒）
+constexpr float RAIN_FALL_SPEED[]  = {22.0f, 35.0f, 50.0f};  // 落下速度（列／秒），固定不可調；最近一層 ÷ ROWS_PER_METER = 自然落速（約 7.5 公尺／秒）
 constexpr int   RAIN_STREAK_LEN[]  = {2, 3, 5};              // 雨絲長度（列）；建議不小於「每幀位移」= 速度 / FPS
 constexpr int   RAIN_LAYER_SHARE_PERCENT[] = {45, 35, 20};   // 各層佔雨滴總數的百分比（加起來 100）
 constexpr float RAIN_SPEED_JITTER = 0.1f;                     // 每滴速度的隨機偏差（±10%）
 
 // Z / X 鍵（密度，三個場景共用）：每格畫面面積平均有幾滴雨，由稀疏到密集（檔位數 = 陣列長度）
-constexpr float RAIN_DENSITY_LEVELS[] = {0.015f, 0.04f, 0.09f};
+constexpr float RAIN_DENSITY_LEVELS[] = {0.010f, 0.028f, 0.063f};
 
 // 雨滴的橫向速度 = 側風風速 × RAIN_WIND_FOLLOW（1 = 完全跟著風走）；垂直速度不受風影響。
 // 雨絲斜率由側風風速與近層落速自動換算（見 docs/DESIGN.md §6）；斜率 0.5 約等於 '\' 字元本身的傾斜角。
 constexpr float RAIN_WIND_FOLLOW = 1.0f;
+// 雨對陣風的反應倍率（1 = 和雪相同）。雨落得快、斜率變化小，不放大就看不出陣風。
+// 陣風最強時斜率約 0.9；超過 1 雨絲會散成不相連的字元
+constexpr float RAIN_GUST_SCALE = 2.0f;
 // 實際斜率小於此值時畫成直線，否則畫成 '/' 或 '\'
 constexpr float RAIN_VERTICAL_THRESHOLD = 0.2f;
 // 垂直雨絲的字元：遠、中、近（¦ 是 U+00A6，窄寬度、各字型都有，用來表現遠處較淡的細絲）
@@ -164,7 +167,7 @@ private:
     // 目前雨絲的斜率（橫向格 / 縱向列，帶正負號，往右為正）：
     // 側風速度換成「列／秒」，除以最近一層的落速得到視覺上的 tanθ，再乘 CELL_ASPECT 換成格數
     float currentSlant() const {
-        const float windRowsPerSec = wind_.speedMps() * RAIN_WIND_FOLLOW * ROWS_PER_METER;
+        const float windRowsPerSec = wind_.speedMps(RAIN_GUST_SCALE) * RAIN_WIND_FOLLOW * ROWS_PER_METER;
         return windRowsPerSec / RAIN_FALL_SPEED[LAYERS - 1] * CELL_ASPECT;
     }
 
